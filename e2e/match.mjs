@@ -1,4 +1,4 @@
-// Plays the built game in a real browser: a full match, a mid-day reload, offline, no-3D, and every look and size.
+// Plays the built game in a real browser: a full match, a mid-day reload, offline, no-3D, and every size.
 // Usage: npm run build && npm run e2e
 import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync, mkdirSync } from 'node:fs'; import { extname } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -14,7 +14,7 @@ const layout = async (p, name) => { const r = await p.evaluate(() => { const bad
 
 async function full(browser) {
   const p = await page(browser, 390, 844); await p.screenshot({ path: `${OUT}/1-home.png` }); await layout(p, 'home'); await tap(p, '[data-do=new]'); await p.waitForTimeout(900);
-  await p.screenshot({ path: `${OUT}/2-prep.png` }); console.log('prep scroll', await layout(p, 'prep')); await tap(p, '#cus'); await layout(p, 'prep recipe'); await tap(p, '#cus');
+  await p.screenshot({ path: `${OUT}/2-prep.png` }); console.log('prep scroll', await layout(p, 'prep')); const ice = await text(p, '#v-ice'); await tap(p, '[data-step=ice][data-d="1"]'); ok((await text(p, '#v-ice')) !== ice, 'recipe button did nothing');
   await tap(p, '.tog[data-do=upgrades]'); await layout(p, 'upgrades'); await p.screenshot({ path: `${OUT}/3-upgrades.png` }); await tap(p, '[data-buy=signage]'); await tap(p, '[data-buy=signage]'); ok(await p.$('.own'), 'upgrade not bought'); await tap(p, '[data-do=prep]');
   const price = await text(p, '#v-price'); await tap(p, '[data-step=price][data-d="5"]'); ok((await text(p, '#v-price')) !== price, 'price button did nothing');
   for (let day = 1; day <= 8; day++) {
@@ -29,14 +29,14 @@ async function full(browser) {
   // offline
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500); await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.home'); await tap(p, '[data-do=new]'); ok(await p.$('#v-price'), 'offline play failed'); await p.context().close();
 }
-async function looks(browser) {
-  for (const [w, h, look, seed] of [[375, 667, 'toy', 0], [430, 932, 'ink', 0], [820, 1180, 'paper', 1], [1180, 820, 'toy', 0], [360, 640, 'paper', 2]]) {
-    const p = await page(browser, w, h); await tap(p, `[data-look=${look}]`); await tap(p, '[data-do=new]'); if (seed) await p.evaluate(() => { const s = JSON.parse(localStorage['stall-street']); s.match.seed = 8; localStorage['stall-street'] = JSON.stringify(s); }); if (seed) { await p.reload(); await p.waitForSelector('.home'); await tap(p, '[data-do=resume]'); }
-    await p.waitForTimeout(900); console.log(w, h, look, 'prep scroll', await layout(p, `${w} prep`)); await p.screenshot({ path: `${OUT}/${w}-prep.png` }); await tap(p, '[data-do=open]'); await p.evaluate(() => window.app.seek(68)); await p.waitForTimeout(1800); await p.screenshot({ path: `${OUT}/${w}-trade.png` }); await layout(p, `${w} trade`); await tap(p, '[data-do=skip]'); console.log('  results scroll', await layout(p, `${w} results`)); await p.screenshot({ path: `${OUT}/${w}-results.png` }); await p.context().close();
+async function sizes(browser) {
+  for (const [w, h, seed] of [[375, 667, 0], [430, 932, 0], [820, 1180, 1], [1180, 820, 0], [360, 640, 2]]) {
+    const p = await page(browser, w, h); await tap(p, '[data-do=new]'); if (seed) await p.evaluate(() => { const s = JSON.parse(localStorage['stall-street']); s.match.seed = 8; localStorage['stall-street'] = JSON.stringify(s); }); if (seed) { await p.reload(); await p.waitForSelector('.home'); await tap(p, '[data-do=resume]'); }
+    await p.waitForTimeout(900); console.log(w, h, 'prep scroll', await layout(p, `${w} prep`)); await p.screenshot({ path: `${OUT}/${w}-prep.png` }); await tap(p, '[data-do=open]'); await p.evaluate(() => window.app.seek(68)); await p.waitForTimeout(1800); await p.screenshot({ path: `${OUT}/${w}-trade.png` }); await layout(p, `${w} trade`); await tap(p, '[data-do=skip]'); console.log('  results scroll', await layout(p, `${w} results`)); await p.screenshot({ path: `${OUT}/${w}-results.png` }); await tap(p, '[data-do=next]'); await p.waitForTimeout(700); console.log('  day 2 scroll', await layout(p, `${w} day 2`)); await p.screenshot({ path: `${OUT}/${w}-day2.png` }); await p.context().close();
   }
 }
 async function flat() { const b = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis'] }), c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); p.on('pageerror', e => problems.push('no-3D error: ' + e.message)); await p.goto(URL_ + '#test'); await p.waitForSelector('.home'); await tap(p, '[data-do=new]'); await tap(p, '[data-do=open]'); await p.waitForTimeout(500); await tap(p, '[data-do=skip]'); ok(await p.$('.led'), 'game stops without 3D'); await b.close(); }
-const part = process.argv[2]; // full, looks or flat; everything if left out
+const part = process.argv[2]; // full, sizes or flat; everything if left out
 const [b1, b2] = await Promise.all([chromium.launch({ args: gl }), chromium.launch({ args: gl })]);
-await Promise.all([(!part || part === 'full') && full(b1), (!part || part === 'looks') && looks(b2), (!part || part === 'flat') && flat()]).catch(e => problems.push(String(e)));
+await Promise.all([(!part || part === 'full') && full(b1), (!part || part === 'sizes') && sizes(b2), (!part || part === 'flat') && flat()]).catch(e => problems.push(String(e)));
 await b1.close(); await b2.close(); server.close(); console.log(problems.length ? 'PROBLEMS\n' + problems.join('\n') : 'All browser checks passed'); process.exit(problems.length ? 1 : 0);

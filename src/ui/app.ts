@@ -2,14 +2,13 @@ import { Market } from '../render/market';
 import type { StallView } from '../render/stall';
 import { RATE } from '../render/rate';
 import { CONFIG as C, PERSONAS, PRESETS, UPGRADES, cupCost } from '../sim/config';
-import { clock, feedback, insights, pounds } from '../sim/insights';
+import { clock, feedback, insights, pounds, tasting } from '../sim/insights';
 import { buyUpgrade, canBuy, canPromote, costs, fit, isHelped, maxCups, newMatch, nextDay, playDay, todayForecast, total, type Match } from '../sim/match';
 import type { DayResult, Decision, Forecast, PersonaId, PresetId, Recipe, UpgradeId } from '../sim/types';
-import { load, save, type LookId, type Save } from '../store';
+import { load, save, type Save } from '../store';
 import { homeIcon, upgradeIcon, weatherIcon } from './icons';
 
 type Screen = 'home' | 'prep' | 'upgrades' | 'trade' | 'results' | 'over';
-const LOOK_NAMES: Record<LookId, string> = { paper: 'Paper market', toy: 'Toy town', ink: 'Noon poster' };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const describe = (f: Forecast) => f.temp === 'mild' ? `Mild and ${f.sky}` : `${cap(f.temp)} and ${f.sky}`;
 const tip = (f: Forecast) => f.temp === 'hot' ? 'Thirsty weather. Add ice, and people will pay more.' : f.temp === 'cold' ? 'Few people want a cold drink. Make less and go easy on the ice.'
@@ -17,17 +16,17 @@ const tip = (f: Forecast) => f.temp === 'hot' ? 'Thirsty weather. Add ice, and p
 const sign = (p: number) => `<span class="${p < 0 ? 'neg' : ''}">${pounds(p)}</span>`;
 
 export class App {
-  private s: Save = load(); private market: Market | null = null; private screen: Screen = 'home'; private custom = false; private arm: UpgradeId | null = null;
+  private s: Save = load(); private market: Market | null = null; private screen: Screen = 'home'; private arm: UpgradeId | null = null;
   private play: { result: DayResult; t: number; end: number; start: number; sold: number; queue: number[] } | null = null; private last = 0; private hold = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
-    try { this.market = new Market(canvas, this.s.look); this.market.calm = this.calm.matches; } catch (e) { console.warn('3D view unavailable; playing without it.', e); canvas.remove(); }
+    try { this.market = new Market(canvas); this.market.calm = this.calm.matches; } catch (e) { console.warn('3D view unavailable; playing without it.', e); canvas.remove(); }
     const fitView = () => this.market?.resize(innerWidth, innerHeight); fitView(); addEventListener('resize', fitView);
     this.calm.addEventListener('change', () => { if (this.market) this.market.calm = this.calm.matches; });
     ui.addEventListener('click', e => this.click(e)); ui.addEventListener('pointerdown', e => this.press(e)); for (const x of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) addEventListener(x, () => this.release());
     ui.addEventListener('contextmenu', e => { if ((e.target as HTMLElement).closest('.stp')) e.preventDefault(); });
-    document.documentElement.dataset.look = this.s.look; this.go('home'); requestAnimationFrame(t => { this.last = t; this.tick(t); });
+    this.go('home'); requestAnimationFrame(t => { this.last = t; this.tick(t); });
   }
   private get m(): Match { return this.s.match!; }
   private set m(v: Match) { this.s.match = v; save(this.s); }
@@ -74,15 +73,13 @@ export class App {
   private click(e: MouseEvent) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.step) { if (e.detail === 0) this.step(d.step, Number(d.d)); return; } // keyboard; touch is handled on press
-    if (d.look) { this.s.look = d.look as LookId; save(this.s); document.documentElement.dataset.look = d.look; try { this.market?.setLook(this.s.look); } catch { this.market = null; } this.dress(); this.go(this.screen, false); return; }
     if (d.preset) { this.decide({ ...this.m.you.next, recipe: { ...PRESETS[d.preset as PresetId] } }); return; }
     if (d.buy) { const id = d.buy as UpgradeId; if (this.arm !== id) { this.arm = id; this.go('upgrades', false); return; } this.arm = null; this.m = buyUpgrade(this.m, id); this.dress(); this.go('upgrades', false); return; }
     switch (d.do) {
-      case 'new': this.m = newMatch(Math.floor(Math.random() * 2 ** 31)); this.custom = false; this.go('prep'); break;
+      case 'new': this.m = newMatch(Math.floor(Math.random() * 2 ** 31)); this.go('prep'); break;
       case 'rematch': this.m = newMatch(Math.floor(Math.random() * 2 ** 31), this.m.rivals[0].persona!); this.go('prep'); break;
       case 'resume': this.go(this.m.phase === 'prep' ? 'prep' : 'results'); break;
       case 'home': this.go('home'); break;
-      case 'custom': this.custom = !this.custom; this.paint(); break;
       case 'promote': this.decide({ ...this.m.you.next, promote: !this.m.you.next.promote }); break;
       case 'upgrades': this.arm = null; this.go('upgrades'); break;
       case 'prep': this.go('prep'); break;
@@ -103,26 +100,25 @@ export class App {
     const { match: m, played, won, best } = this.s, going = m && !(m.phase === 'over');
     return `<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel">
       ${going ? `<button class="go" data-do="resume">Continue<small>Day ${m.day} of ${m.days} against ${this.rivalName()}</small></button><button class="alt" data-do="new">Start a new match</button>` : `<button class="go" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}
-      ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>` : ''}
-      <div class="looks" role="group" aria-label="Look">${(Object.keys(LOOK_NAMES) as LookId[]).map(k => `<button data-look="${k}" aria-pressed="${k === this.s.look}">${LOOK_NAMES[k]}</button>`).join('')}</div></div>`;
+      ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>` : ''}</div>`;
   }
   private prep() {
-    const m = this.m, f = todayForecast(m), st = (k: string, d: number, label: string) => `<button data-step="${k}" data-d="${d}" aria-label="${label}">${d < 0 ? '−' : '+'}</button>`, p = PERSONAS[m.rivals[0].persona!], y = m.rivals[0].log.at(-1);
+    const m = this.m, f = todayForecast(m), st = (k: string, d: number, label: string) => `<button data-step="${k}" data-d="${d}" aria-label="${label}">${d < 0 ? '−' : '+'}</button>`, p = PERSONAS[m.rivals[0].persona!], y = m.rivals[0].log.at(-1), taste = tasting(m.you);
     return `<div class="card wx">${weatherIcon(f.sky, f.temp)}<div><b data-h tabindex="-1">${describe(f)}, ${f.degrees}°</b><span class="sm">${f.low}–${f.high} people passing</span></div><div class="cash"><b class="num">${pounds(m.you.cash)}</b><span class="sm">Day ${m.day} of ${m.days}</span></div></div>
       <div class="vs"><div><span>You</span><b class="num">${sign(total(m.you))}</b></div><div><span>${p.name}</span><b class="num">${sign(total(m.rivals[0]))}</b></div><button data-do="home" aria-label="Home">${homeIcon}</button></div><div class="sp"></div>
       <div class="panel"><div class="tip">${isHelped(m.you.cash) ? '<b>The neighbours are helping out.</b> No rent today, and your first 10 cups are free.' : m.day === 1 ? `<b>You’re up against ${p.name}</b> ${p.style}. ${tip(f)}` : y ? `${tip(f)} ${p.name} charged ${pounds(y.decision.price)} yesterday.` : tip(f)}</div>
-      <div><div class="row"><b class="lab">Recipe</b><button class="link" data-do="custom" id="cus"></button></div><div class="seg" style="margin-top:6px">${(Object.keys(PRESETS) as PresetId[]).map(k => `<button data-preset="${k}">${cap(k)}</button>`).join('')}</div>
-      <div class="mix" id="mix">${(['lemons', 'sugar', 'ice'] as const).map(k => `<div><span class="mx">${cap(k)} <b class="num" id="v-${k}"></b></span><div class="stp">${st(k, -1, `Less ${k}`)}${st(k, 1, `More ${k}`)}</div></div>`).join('')}</div></div>
+      <div><div class="row"><b class="lab">Recipe for one cup</b><span class="sm">${taste ? 'Yesterday’s verdict below' : 'Start here, then adjust'}</span></div><div class="seg" style="margin-top:6px">${(Object.keys(PRESETS) as PresetId[]).map(k => `<button data-preset="${k}">${cap(k)}</button>`).join('')}</div>
+      <div class="mix" id="mix">${(['lemons', 'sugar', 'ice'] as const).map(k => `<div><span class="mx">${cap(k)} <b class="num" id="v-${k}"></b></span><div class="stp">${st(k, -1, `Less ${k}`)}${st(k, 1, `More ${k}`)}</div>${taste ? `<span class="said ${taste[k].ok ? '' : 'neg'}">${taste[k].text}</span>` : ''}</div>`).join('')}</div></div>
       <div class="row"><div><b class="lab">Cups to make</b><span class="sm num" id="s-cups"></span></div><div class="stp">${st('cups', -1, 'Fewer cups')}<b class="num" id="v-cups"></b>${st('cups', 1, 'More cups')}</div></div>
       <div class="row"><div><b class="lab">Price</b><span class="sm num" id="s-price"></span></div><div class="stp">${st('price', -5, 'Lower price')}<b class="num" id="v-price"></b>${st('price', 5, 'Raise price')}</div></div>
       <div class="duo"><button class="tog" data-do="promote" id="pro">Promote today<span></span></button><button class="tog" data-do="upgrades">Upgrades<span>${m.you.upgrades.length ? `${m.you.upgrades.length} owned` : 'From £' + Math.min(...UPGRADES.filter(u => u.quick).map(u => u.price / 100))}</span></button></div>
-      <div><div class="row sm num" style="margin-bottom:7px"><span id="s-cost"></span><span id="s-even"></span></div><button class="go" data-do="open">Open for business</button></div></div>`;
+      <div><div class="row sm num"><span id="s-cost"></span><span id="s-even"></span></div></div><button class="go pin" data-do="open">Open for business</button></div>`;
   }
   /** Refresh the numbers on the prep screen without redrawing it, so a held button keeps working. */
   private paint() {
     if (this.screen !== 'prep') return; const $ = (id: string) => this.ui.querySelector<HTMLElement>(id)!, t = this.m.you, d = t.next, unit = cupCost(d.recipe), max = maxCups(t, d), c = costs(t, d), all = c.supplies + c.rent + c.promotion;
     const preset = (Object.keys(PRESETS) as PresetId[]).find(k => JSON.stringify(PRESETS[k]) === JSON.stringify(d.recipe));
-    this.ui.querySelectorAll<HTMLElement>('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === preset))); $('#mix').hidden = !this.custom; $('#cus').textContent = this.custom ? 'Done' : preset ? 'Adjust' : 'Your recipe'; $('#cus').setAttribute('aria-expanded', String(this.custom));
+    this.ui.querySelectorAll<HTMLElement>('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === preset))); 
     for (const k of ['lemons', 'sugar', 'ice'] as const) $(`#v-${k}`).textContent = String(d.recipe[k]);
     $('#v-cups').textContent = String(d.cups); $('#s-cups').textContent = d.cups >= max ? `${unit}p each, your limit` : `${unit}p each, max ${max}`; $('#v-price').textContent = pounds(d.price);
     const g = d.price - unit; $('#s-price').textContent = g > 0 ? `${g < 100 ? g + 'p' : pounds(g)} profit a cup` : 'Losing money on each cup';
@@ -159,7 +155,7 @@ export class App {
       <div class="why">${insights(m.you, m.rivals[0]).map(i => `<div class="tip"><b>${i.title}</b>${i.text}</div>`).join('')}</div>
       <div class="says" aria-label="What customers said">${feedback(m.you).map(x => `<span>“${x.text}” × ${x.n}</span>`).join('')}</div>
       ${this.standings()}<p class="sm num">${this.rivalName()} sold ${r.result.sold} at ${pounds(r.decision.price)} and made ${pounds(r.ledger.profit)} today.</p>
-      <button class="go" data-do="next">${m.phase === 'over' ? 'See who won' : 'Next day'}</button></div>`;
+      <button class="go pin" data-do="next">${m.phase === 'over' ? 'See who won' : 'Next day'}</button></div>`;
   }
   private over() {
     const m = this.m, a = total(m.you), b = total(m.rivals[0]), n = this.rivalName(), top = Math.max(1, ...m.you.log.map(d => d.ledger.profit), ...m.rivals[0].log.map(d => d.ledger.profit)), h = (p: number) => Math.max(0, (p / top) * 100);

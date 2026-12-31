@@ -13,7 +13,7 @@ rewarded; looks like a premium mobile game; works offline.
 
 ## Decided with the owner
 - Name: Stall Street. Repository: `brijeshgor-cpu/stall-street`.
-- All three looks ship as free, cosmetic, switchable styles: Paper market (default), Toy town, Noon poster.
+- One look: Noon poster (chosen after playtesting; Paper market and Toy town were removed).
 - Quick Market ships in Phase 2 with the core.
 
 ## Approaches considered

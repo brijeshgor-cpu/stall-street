@@ -1,10 +1,9 @@
 import { fit, type Match } from './sim/match';
 import { CONFIG, PERSONAS } from './sim/config';
 
-export type LookId = 'paper' | 'toy' | 'ink';
-export interface Save { v: 1; match: Match | null; look: LookId; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[] }
+export interface Save { v: 1; match: Match | null; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[] }
 const KEY = 'stall-street';
-export const fresh = (): Save => ({ v: 1, match: null, look: 'paper', speed: 1, played: 0, won: 0, best: null, beaten: [] });
+export const fresh = (): Save => ({ v: 1, match: null, speed: 1, played: 0, won: 0, best: null, beaten: [] });
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 function goodTrader(t: any): boolean {
@@ -22,7 +21,6 @@ export function parse(text: string | null): Save {
   try {
     const d = JSON.parse(text ?? 'null');
     if (!d || d.v !== 1) return s;
-    if (['paper', 'toy', 'ink'].includes(d.look)) s.look = d.look;
     if (d.speed === 2) s.speed = 2;
     if (num(d.played)) s.played = d.played; if (num(d.won)) s.won = d.won; if (num(d.best)) s.best = d.best;
     if (Array.isArray(d.beaten)) s.beaten = d.beaten.filter((x: unknown) => typeof x === 'string' && x in PERSONAS);

@@ -1,6 +1,6 @@
 import { CONFIG as C, PERSONAS } from './config';
 import type { Trader } from './match';
-import type { Comment } from './types';
+import type { Comment, Recipe } from './types';
 
 export interface Insight { title: string; text: string }
 export const pounds = (p: number) => `${p < 0 ? '−' : ''}£${(Math.abs(p) / 100).toFixed(2)}`;
@@ -24,6 +24,13 @@ export function feedback(t: Trader): { text: string; n: number }[] {
   const put = (text: string, n: number) => { const e = all.find(a => a.text === text); if (e) e.n += n; else if (n) all.push({ text, n }); };
   put('Ran out of stock', r.lostSoldOut); put('Service was too slow', r.lostQueue); put('Too expensive', r.lostPrice);
   return all.filter(a => a.n >= 2).sort((a, b) => b.n - a.n).slice(0, 3);
+}
+
+/** What yesterday's customers made of each ingredient. Null before the first sale. */
+export function tasting(t: Trader): Record<keyof Recipe, { text: string; ok: boolean }> | null {
+  const r = t.log.at(-1)?.result; if (!r?.sold) return null;
+  const say = (...cs: [Comment, string][]) => { const top = cs.map(([k, text]) => ({ text, n: r.comments[k] ?? 0 })).sort((a, b) => b.n - a.n)[0]; return top.n >= Math.max(2, r.sold * 0.12) ? { text: top.text, ok: false } : { text: 'No complaints', ok: true }; };
+  return { lemons: say(['watery', 'Too weak']), sugar: say(['too-sweet', 'Too sweet'], ['too-sour', 'Too sour']), ice: say(['needs-ice', 'Too warm'], ['too-icy', 'Too icy']) };
 }
 
 /** One or two reasons for how the day went, biggest money effect first. */

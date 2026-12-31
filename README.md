@@ -8,14 +8,14 @@ happen. Quick Market: eight days against one of five rivals, highest profit wins
 npm install
 npm run dev        # play locally
 ./check.sh         # types, tests (rules and balance), build
-npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, looks or flat for one part
+npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, sizes or flat for one part
 ```
 `npm run build` writes the whole game to `dist/`. It's static, works from any folder and plays offline once loaded.
 
 ## How it's put together
 - `src/sim` is the economy: pure TypeScript, whole pence, seeded. Every tunable number is in `src/sim/config.ts`.
   `simulateDay` returns the totals and a record for every person who passed.
-- `src/render` plays those records in Three.js. It never invents a sale. Three looks: Paper market, Toy town, Noon poster.
+- `src/render` plays those records in Three.js. It never invents a sale. One look, Noon poster, with its colours in `looks.ts`.
 - `src/ui` is HTML over the scene. `src/store.ts` saves after every choice.
 - Rivals (`src/sim/ai.ts`) receive only a `RivalView`: the forecast, their own books and yesterday's public prices.
 

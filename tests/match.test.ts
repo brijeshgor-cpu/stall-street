@@ -71,3 +71,10 @@ describe('insights name the real cause', () => {
   it('price', () => expect(hit({ cups: 20, price: 200 }, /put people off/)).toBeGreaterThan(20));
   it('taste', () => expect(hit({ recipe: { lemons: 2, sugar: 5, ice: 3 } }, /too sweet/)).toBeGreaterThan(15));
 });
+
+it('yesterday’s verdict points at the ingredient that was wrong', async () => {
+  const { tasting } = await import('../src/sim/insights');
+  const m = newMatch(8), say = (recipe: { lemons: number; sugar: number; ice: number }) => tasting(playDay(m, { recipe, cups: 30, price: 100, promote: false }).match.you)!;
+  expect(tasting(m.you)).toBeNull();
+  expect(say({ lemons: 3, sugar: 5, ice: 3 }).sugar.text).toBe('Too sweet'); expect(say({ lemons: 5, sugar: 0, ice: 3 }).sugar.text).toBe('Too sour'); expect(say({ lemons: 0, sugar: 1, ice: 3 }).lemons.text).toBe('Too weak');
+});
