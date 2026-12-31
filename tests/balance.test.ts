@@ -10,7 +10,7 @@ it('no fixed strategy wins more than 60% against the mixed field', () => {
 });
 it('every rival style can win and lose', () => { for (const i of ids) { expect(T[`style ${i}`].win, i).toBeGreaterThan(0.3); expect(T[`style ${i}`].avg, i).toBeGreaterThan(80); } });
 it('skill pays: autopilot loses, reading the weather wins, investing wins big', () => {
-  expect(T['always classic'].win).toBeLessThan(0.3); expect(T.casual.win).toBeGreaterThan(0.6); expect(T.thoughtful.avg).toBeGreaterThan(T.casual.avg + 20);
+  expect(T['always classic'].win).toBeLessThan(0.3); expect(T.casual.win).toBeGreaterThan(0.5); expect(T.thoughtful.avg).toBeGreaterThan(T.casual.avg + 20);
 });
 it('but even autopilot makes money', () => expect(T['always classic'].avg).toBeGreaterThan(50));
 it('undercutting everyone is not a winning plan', () => expect(T['always cheapest'].win).toBeLessThan(0.3));

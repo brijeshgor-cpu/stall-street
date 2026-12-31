@@ -3,7 +3,7 @@ import { simulateDay } from '../src/sim/day';
 import { CONFIG, PRESETS } from '../src/sim/config';
 import type { Decision, Forecast, StallInput, UpgradeId } from '../src/sim/types';
 
-const F = (temp: Forecast['temp'] = 'mild', sky: Forecast['sky'] = 'sunny'): Forecast => ({ sky, temp, degrees: 20, low: 110, high: 130 });
+const F = (temp: Forecast['temp'] = 'mild', sky: Forecast['sky'] = 'sunny'): Forecast => ({ sky, temp, degrees: 20, low: 110, high: 130, crowd: 'mixed' });
 const stall = (d: Partial<Decision> = {}, upgrades: UpgradeId[] = []): StallInput => ({ decision: { recipe: PRESETS.classic, cups: 40, price: 120, promote: false, ...d }, upgrades, reputation: 0.5 });
 /** Average of one stall's figure over many days, against an ordinary rival. */
 function avg(me: StallInput, pick: (d: ReturnType<typeof simulateDay>['stalls'][0]) => number, f = F(), n = 150) {
@@ -76,7 +76,7 @@ describe('records', () => {
     expect(d.people.length).toBe(d.passers);
     d.stalls.forEach((s, k) => {
       expect(d.people.filter(p => p.stall === k).length).toBe(s.sold);
-      expect(s.sold + s.unsold).toBe(s.made);
+      expect(s.sold + s.presold + s.unsold).toBe(s.made);
       expect(Object.values(s.comments).reduce((x, y) => x + y, 0)).toBe(s.sold);
       const lost = (w: string) => d.people.filter(p => p.lost?.stall === k && p.lost.why === w).length;
       expect(lost('price')).toBe(s.lostPrice);

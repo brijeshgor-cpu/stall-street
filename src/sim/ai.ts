@@ -1,11 +1,11 @@
-import { CONFIG as C, PRESETS, RIVAL_ERROR as E, USUAL_SHARE, cupCost, upgradeInfo, type Persona } from './config';
+import { CONFIG as C, CROWDS, PRESETS, SPECIALS, RIVAL_ERROR as E, USUAL_SHARE, cupCost, upgradeInfo, type Persona } from './config';
 import { maxCupsFor } from './day';
 import type { Rng } from './rng';
-import type { Decision, Forecast, StallDay, UpgradeId } from './types';
+import type { Decision, Forecast, Offer, SpecialId, StallDay, UpgradeId } from './types';
 
 /** All a rival may know. The player's choices for today aren't here, so they can't leak. */
 export interface RivalView {
-  day: number; days: number; forecast: Forecast; cash: number; reputation: number; upgrades: UpgradeId[];
+  day: number; days: number; forecast: Forecast; cash: number; reputation: number; upgrades: UpgradeId[]; specials: SpecialId[]; offer: Offer | null;
   own: { forecast: Forecast; decision: Decision; result: StallDay }[];
   /** Prices other stalls showed yesterday. */
   pricesYesterday: number[];
@@ -37,5 +37,20 @@ export function decide(p: Persona, v: RivalView, r: Rng): Decision {
   price = Math.round(Math.max(price, unit * 1.5) / 5) * 5;
   const cups = Math.round(Math.min(maxCupsFor(v.upgrades), usual(v.forecast) * (share / weight) * p.stock * slip(E.stock)) / 5) * 5;
   const promote = r() < p.promo && v.cash > p.reserve;
-  return { recipe, cups: Math.max(5, cups), price, promote };
+  // Rivals see the same crowd, ingredients and offers. They only half act on them, as people do.
+  const crowd = CROWDS[v.forecast.crowd];
+  if (r() < E.noticeCrowd) { recipe.sugar = Math.max(0, Math.min(C.maxLevel, recipe.sugar + Math.round(crowd.sugar * 0.7))); price = Math.round((price * crowd.price ** 0.6) / 5) * 5; }
+  const worth = (s: SpecialId) => SPECIALS[s].weather[v.forecast.temp] + C.crowdShare * (SPECIALS[s].fans[v.forecast.crowd] ?? 0) - SPECIALS[s].cost / 250 + (r() - 0.5) * E.special;
+  const best = v.specials.map(s => ({ s, w: worth(s) })).sort((a, b) => b.w - a.w)[0], special = best && best.w > 0.05 ? best.s : null;
+  if (special) price = Math.round((price * 1.05) / 5) * 5;
+  return offerChoice({ recipe, cups: Math.max(5, cups), price, promote, special, accept: false }, v, r() < E.missOffer);
+}
+
+/** Take an offer when a quick sum says it pays. */
+function offerChoice(d: Decision, v: RivalView, miss: boolean): Decision {
+  const o = v.offer; if (!o || miss) return d;
+  const max = maxCupsFor(v.upgrades), last = v.own.at(-1)?.result, unit = cupCost(d.recipe, d.special ?? null);
+  const yes = o.id === 'coach' ? o.price > unit + 15 && max - d.cups >= o.cups * 0.5 : o.id === 'lemons' ? d.cups * d.recipe.lemons * C.ingredients.lemons * 0.5 > o.fee
+    : o.id === 'judge' ? (last?.satisfaction ?? 0) > o.target : usual(v.forecast) > 42 || (last?.lostQueue ?? 0) > 8;
+  return yes ? { ...d, accept: true, cups: Math.min(max, d.cups + o.cups) } : d;
 }

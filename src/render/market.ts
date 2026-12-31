@@ -1,9 +1,9 @@
 import * as T from 'three';
-import type { DayResult, Forecast, Person } from '../sim/types';
+import type { CrowdId, DayResult, Forecast, Person } from '../sim/types';
 import { Kit, at, noise } from './kit';
 import { L } from './looks';
 import { RATE } from './rate';
-import { People, VARIANTS, type Figure } from './people';
+import { People, variant, type Figure } from './people';
 import { Stall, priceText, textTexture, type StallView } from './stall';
 import { cloud, park } from './world';
 
@@ -24,7 +24,7 @@ export class Market {
   private people!: People; private stalls: Stall[] = []; private clouds: { g: T.Group; x: number; z: number }[] = [];
   private rain: T.InstancedMesh | null = null; private drops: [number, number, number][] = []; private dummy = new T.Object3D();
   private actors: Actor[] = []; private day: DayResult | null = null; private views: StallView[] = []; private pops: Pop[] = []; private marks: { s: T.Sprite; a: Actor }[] = [];
-  private strollers: { f: Figure; z: number; s: number; o: number }[] = [];
+  private crowd: CrowdId = 'mixed'; private strollers: { f: Figure; z: number; s: number; o: number }[] = [];
   private weather: Forecast | null = null; private view: View = 'home'; private now = { w: 9.2, f: 0.45 }; private size = { w: 1, h: 1 }; private edge = 11;
   private texts = new Map<string, T.Texture>(); private real = 0; private slow = 0; private level = 0; calm = false;
 
@@ -42,13 +42,14 @@ export class Market {
     this.clouds = ([[-3.2, 5.4, 5.2, 1.9], [3.1, 5.8, 6.6, 2.2], [-6.5, 9, 6, 2.4], [7, 8, 6, 2.2], [0.4, 9.5, 6.4, 2.1]] as const).map(([u, v, y, w]) => { const g = cloud(k, w), [x, z] = at(u, v); g.position.set(x, y, z); g.rotation.y = Math.PI / 4; this.scene.add(g); return { g, x, z }; });
     this.rain = new T.InstancedMesh(new T.BoxGeometry(0.03, 0.9, 0.02), new T.MeshBasicMaterial({ color: L.dark, transparent: true, opacity: 0.75 }), 320); this.rain.frustumCulled = false; this.rain.visible = false; this.scene.add(this.rain);
     this.drops = Array.from({ length: 320 }, () => [-9 + n() * 18, -14 + n() * 30, n() * 12]);
-    this.strollers = Array.from({ length: 7 }, (_, i) => ({ f: this.people.get((i * 5) % VARIANTS), z: 1 + ((i * 7) % 5) * 0.55, s: (i % 2 ? 1 : -1) * (0.9 + (i % 4) * 0.16), o: i * 5.3 }));
+    this.strollers = Array.from({ length: 7 }, (_, i) => ({ f: this.people.get(variant(i * 5, 'mixed')), z: 1 + ((i * 7) % 5) * 0.55, s: (i % 2 ? 1 : -1) * (0.9 + (i % 4) * 0.16), o: i * 5.3 }));
   }
   setStalls(v: StallView[]) { this.views = v; v.forEach((s, i) => this.stalls[i]?.update(s)); }
   rivalColor(persona: string) { return L.rivals[persona]; }
   youColor() { return L.you; }
 
   setWeather(f: Forecast) {
+    if (f.crowd !== this.crowd) { this.crowd = f.crowd; const on = !this.day; this.strollers.forEach((s, i) => { this.people.release(s.f); s.f = this.people.get(variant(i * 5 + (i >> 1), i % 4 === 3 ? 'mixed' : f.crowd)); s.f.g.visible = on; }); }
     this.weather = f; const wet = f.sky === 'rainy', dull = f.sky === 'cloudy';
     this.sun.intensity = L.sunI * (wet ? 0.28 : dull ? 0.55 : f.temp === 'hot' ? 1.08 : 1); this.hemi.intensity = L.hemi * (wet ? 1 : dull ? 1.12 : 1);
     this.sun.color.set(f.temp === 'hot' ? '#ffe3ae' : f.temp === 'cold' ? '#dfeaff' : L.sun); this.hemi.color.set(wet ? '#b9cbe6' : f.temp === 'cold' ? '#cfe0ff' : L.sky); this.hemi.groundColor.set(f.temp === 'cold' ? '#a9b6c4' : L.ground);
@@ -75,14 +76,14 @@ export class Market {
   private slot(stall: number, j: number): [number, number] { const x = SPOTS[stall][0] - 0.3; return j < 3 ? [x + j * 0.1, 0.25 + j * 0.72] : [x + 0.2 - (j - 2) * 0.68, 1.75 + ((j - 3) % 2) * 0.12]; }
   private act(a: Actor, t: number, dt: number) {
     const { p } = a; if (t < a.from || t > a.to || a.done) { if (a.f) { this.people.release(a.f); a.f = null; } return; }
-    const f = (a.f ??= this.people.get(p.id % VARIANTS)), sx = a.focus === null ? -1 : SPOTS[a.focus][0]; f.umbrella.visible = this.weather?.sky === 'rainy';
+    const f = (a.f ??= this.people.get(variant(p.id, p.kind))), sx = a.focus === null ? -1 : SPOTS[a.focus][0]; f.umbrella.visible = this.weather?.sky === 'rainy';
     let x: number, z: number, dir = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2, snap = true;
     if (p.stall !== null) {
       const j = this.actors.reduce((n, o) => n + (o.p.stall === p.stall && o.p.joined! <= p.joined! && o.p.id < p.id && o.p.served! > t ? 1 : 0), 0);
       const [qx, qz] = this.slot(p.stall, Math.min(j, 8));
       if (t < p.joined!) { const left = p.joined! - t; x = qx - p.dir * WALK * left; z = a.lane + (qz - a.lane) * ease(1 - left / 9); }
       else if (t < p.served!) { x = qx; z = qz; dir = Math.PI; snap = false; }
-      else { const go = t - p.served!; x = qx + p.dir * WALK * go; z = qz + (a.lane - qz) * ease(go / 9) + 0.5 * ease(go / 3) * (1 - ease(go / 14)); snap = false; f.cup.visible = true; }
+      else { const go = t - p.served!; x = qx + p.dir * WALK * go; z = qz + (a.lane - qz) * ease(go / 9) + 0.5 * ease(go / 3) * (1 - ease(go / 14)); snap = false; this.people.serve(f, this.views[p.stall]?.special); }
     } else {
       const go = t - p.at; x = sx + p.dir * WALK * (go < 0 ? go : go < a.pause ? 0 : go - a.pause); z = a.lane; if (a.pause) { const near = 1 - ease((Math.abs(go - a.pause / 2) - a.pause / 2) / 10); z = a.lane + (Math.max(1, a.lane * 0.7) - a.lane) * near; if (go > 0 && go < a.pause) dir = Math.PI; }
     }

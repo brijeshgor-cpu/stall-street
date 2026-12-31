@@ -29,12 +29,12 @@ describe('money', () => {
   it('adds up every day, for everyone, over a whole match', () => {
     for (let s = 0; s < 40; s++) {
       let m = newMatch(s); m = buyUpgrade(m, 'juicer');
-      m = run(m, x => D({ price: 100 + s, promote: x.day % 2 === 0, cups: 40 }));
+      m = run(m, x => D({ price: 100 + s, promote: x.day % 2 === 0, cups: 40, accept: true, special: 'mint' }));
       for (const t of [m.you, ...m.rivals]) {
         expect(t.log).toHaveLength(8);
         expect(total(t)).toBe(t.cash - CONFIG.startCash);
         for (const { ledger: l, result: r, decision: d } of t.log) {
-          expect(l.revenue).toBe(r.sold * d.price); expect(l.costs).toBe(l.supplies + l.rent + l.promotion + l.upgrades);
+          expect(l.revenue).toBe(r.sold * d.price + l.extra); expect(l.costs).toBe(l.supplies + l.rent + l.promotion + l.offer + l.upgrades);
           expect(l.profit).toBe(l.revenue - l.costs); for (const v of Object.values(l)) if (typeof v === 'number') expect(Number.isInteger(v)).toBe(true);
         }
       }
@@ -52,7 +52,7 @@ describe('money', () => {
     expect(l.decision.cups).toBe(10); expect(l.ledger.costs).toBe(0); expect(l.ledger.cash).toBeGreaterThan(0);
   });
   it('blocks an upgrade that would leave nothing to trade with', () => { const m = newMatch(1); m.you.cash = 3000; expect(canBuy(m, m.you, 'juicer')).toBe(false); expect(buyUpgrade(m, 'juicer')).toBe(m); });
-  it('ignores nonsense input', () => expect(fit(newMatch(1).you, D({ price: NaN, cups: -4, recipe: { lemons: 99, sugar: -1, ice: 2.4 } }))).toEqual({ price: 20, cups: 0, promote: false, recipe: { lemons: 5, sugar: 0, ice: 2 } }));
+  it('ignores nonsense input', () => expect(fit(newMatch(1).you, D({ price: NaN, cups: -4, recipe: { lemons: 99, sugar: -1, ice: 2.4 } }))).toEqual({ price: 20, cups: 0, promote: false, special: null, accept: false, recipe: { lemons: 5, sugar: 0, ice: 2 } }));
 });
 
 describe('flow', () => {

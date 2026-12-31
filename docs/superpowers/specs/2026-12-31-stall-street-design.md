@@ -34,3 +34,8 @@ rewarded; looks like a premium mobile game; works offline.
 ## Phases
 2. Core and Quick Market. 3. Career: eight upgrades, six locations, reputation, unlocks. 4. Market Wars, Daily Challenge,
 up to three rivals. 5. Sound, haptics, accessibility, performance, balance.
+
+## Added after the first playtest
+- **Crowd of the day:** about 60% of passers-by share a type (joggers, pupils, office staff, tourists) shown in the forecast. Each shifts the ideal sugar and ice, fair price or patience. Day 1 is always mixed.
+- **Special ingredient:** one optional extra per cup. Mint from the start; strawberry after a finished match, ginger after a win, honey after beating three rivals. Kept between matches; the rival gets the same set.
+- **Offers:** from day 3, on about 45% of days, everyone gets the same yes or no offer: coach party, half-price lemons, food critic or a hired helper. `tests/extras.test.ts` holds the rule that no extra is right every day.

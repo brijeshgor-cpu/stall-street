@@ -8,7 +8,7 @@ happen. Quick Market: eight days against one of five rivals, highest profit wins
 npm install
 npm run dev        # play locally
 ./check.sh         # types, tests (rules and balance), build
-npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, sizes or flat for one part
+npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, sizes, days or flat for one part
 ```
 `npm run build` writes the whole game to `dist/`. It's static, works from any folder and plays offline once loaded.
 

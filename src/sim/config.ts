@@ -1,4 +1,4 @@
-import type { PersonaId, PresetId, Recipe, Sky, Temp, UpgradeId } from './types';
+import type { CrowdId, OfferId, PersonaId, PresetId, Recipe, Sky, SpecialId, Temp, UpgradeId } from './types';
 
 /** Every tunable number in the economy. Money is in pence, time in trading minutes. */
 export const CONFIG = {
@@ -42,6 +42,9 @@ export const CONFIG = {
   cups: { cooler: 55 },
   satisfaction: { base: 0.73, quality: 0.8, price: 0.6, priceMid: 0.9, wait: 0.22, lost: 0.3 },
   reputation: { start: 0.5, speed: 0.22 },
+  /** Share of passers-by who belong to the crowd of the day. */
+  crowdShare: 0.6,
+  offers: { firstDay: 3, chance: 0.45, coachCups: [8, 14], coachPrice: [50, 95], lemonsFee: 350, judgeFee: 300, judgePrize: 800, judgeTarget: 0.83, helperFee: 120 },
 };
 
 /** Share of passers-by an ordinary stall can expect to serve. What an experienced trader would know. */
@@ -52,7 +55,29 @@ export const PRESETS: Record<PresetId, Recipe> = {
   classic: { lemons: 3, sugar: 3, ice: 3 },
   premium: { lemons: 5, sugar: 3, ice: 4 },
 };
-export const cupCost = (r: Recipe) => CONFIG.ingredients.cup + r.lemons * CONFIG.ingredients.lemons + r.sugar * CONFIG.ingredients.sugar + r.ice * CONFIG.ingredients.ice;
+/** sugar and ice shift what they like, price scales what they'll pay, patience scales how long they'll queue. */
+export interface CrowdInfo { name: string; tip: string; sugar: number; ice: number; price: number; patience: number; weight: number }
+export const CROWDS: Record<CrowdId, CrowdInfo> = {
+  mixed: { name: 'a mixed crowd', tip: '', sugar: 0, ice: 0, price: 1, patience: 1, weight: 2.5 },
+  joggers: { name: 'mostly joggers', tip: 'Joggers like it icy, with less sugar.', sugar: -1.3, ice: 0.8, price: 1.02, patience: 1, weight: 1 },
+  school: { name: 'mostly pupils', tip: 'School trips like it sweet and cheap.', sugar: 1.3, ice: 0, price: 0.86, patience: 1.2, weight: 1 },
+  office: { name: 'mostly office staff', tip: 'Office workers pay more but hate queuing.', sugar: 0, ice: 0, price: 1.2, patience: 0.5, weight: 1 },
+  tourists: { name: 'mostly tourists', tip: 'Tourists pay a little more.', sugar: 0.3, ice: 0.3, price: 1.1, patience: 1, weight: 1 },
+};
+/** weather and fans add to how good a cup is (0 to 1 scale); sweet counts as extra sugar. */
+export interface SpecialInfo { name: string; cost: number; hint: string; unlock: string; sweet: number; weather: Record<Temp, number>; fans: Partial<Record<CrowdId, number>> }
+export const SPECIALS: Record<SpecialId, SpecialInfo> = {
+  mint: { name: 'Mint', cost: 5, hint: 'best when it’s hot', unlock: '', sweet: 0, weather: { cold: -0.12, mild: 0.04, hot: 0.15 }, fans: { joggers: 0.2 } },
+  strawberry: { name: 'Strawberry', cost: 9, hint: 'sweet, best when mild', unlock: 'Finish a match', sweet: 0.6, weather: { cold: -0.08, mild: 0.13, hot: 0.05 }, fans: { school: 0.22 } },
+  ginger: { name: 'Ginger', cost: 6, hint: 'best when it’s cold', unlock: 'Win a match', sweet: 0, weather: { cold: 0.2, mild: 0, hot: -0.12 }, fans: { office: 0.2 } },
+  honey: { name: 'Honey', cost: 7, hint: 'sweet, best when cold', unlock: 'Beat 3 rivals', sweet: 0.6, weather: { cold: 0.13, mild: 0.05, hot: -0.09 }, fans: { tourists: 0.22 } },
+};
+export const SPECIAL_IDS = Object.keys(SPECIALS) as SpecialId[];
+export const OFFER_WEIGHTS: Record<OfferId, number> = { coach: 2, lemons: 1.2, judge: 1.2, helper: 1.2 };
+/** What a special adds for one kind of customer in this weather. */
+export const specialBonus = (s: SpecialId | null | undefined, temp: Temp, kind: CrowdId) => (s ? SPECIALS[s].weather[temp] + (SPECIALS[s].fans[kind] ?? 0) : 0);
+
+export const cupCost = (r: Recipe, special: SpecialId | null = null, cheapLemons = false) => CONFIG.ingredients.cup + (special ? SPECIALS[special].cost : 0) + r.lemons * CONFIG.ingredients.lemons * (cheapLemons ? 0.5 : 1) + r.sugar * CONFIG.ingredients.sugar + r.ice * CONFIG.ingredients.ice;
 
 export interface UpgradeInfo { id: UpgradeId; name: string; price: number; benefit: string; quick: boolean }
 export const UPGRADES: UpgradeInfo[] = [
@@ -68,14 +93,14 @@ export const UPGRADES: UpgradeInfo[] = [
 export const upgradeInfo = (id: UpgradeId) => UPGRADES.find(u => u.id === id)!;
 
 /** Rivals are human: they misjudge demand and price a little, and only half react to the weather. */
-export const RIVAL_ERROR = { stock: 0.24, price: 0.13, weather: 0.55, firstUpgradeDay: 2 };
+export const RIVAL_ERROR = { stock: 0.24, price: 0.13, weather: 0.55, firstUpgradeDay: 2, noticeCrowd: 0.6, special: 0.3, missOffer: 0.25 };
 
 export interface Persona { id: PersonaId; name: string; style: string; recipe: PresetId; price: number; stock: number; promo: number; reserve: number; wants: UpgradeId[]; undercut: number; learn: number; ice: Record<Temp, number> }
 /** price and stock multiply the rival's own estimate of a fair price and of demand. */
 export const PERSONAS: Record<PersonaId, Persona> = {
-  budget: { id: 'budget', name: 'Penny’s', style: 'Cheap and cheerful', recipe: 'budget', price: 0.84, stock: 1.05, promo: 0.1, reserve: 2500, wants: ['signage', 'cooler'], undercut: 0, learn: 0.6, ice: { cold: 1, mild: 2, hot: 3 } },
-  premium: { id: 'premium', name: 'Rosa’s', style: 'The best, at a price', recipe: 'premium', price: 1.1, stock: 0.95, promo: 0.1, reserve: 5000, wants: ['juicer'], undercut: 0, learn: 0.6, ice: { cold: 2, mild: 3, hot: 3 } },
+  budget: { id: 'budget', name: 'Penny’s', style: 'Cheap and cheerful', recipe: 'budget', price: 0.8, stock: 1.05, promo: 0.1, reserve: 2500, wants: ['signage', 'cooler'], undercut: 0, learn: 0.6, ice: { cold: 1, mild: 2, hot: 3 } },
+  premium: { id: 'premium', name: 'Rosa’s', style: 'The best, at a price', recipe: 'premium', price: 1.2, stock: 0.9, promo: 0.1, reserve: 5000, wants: ['juicer'], undercut: 0, learn: 0.6, ice: { cold: 1, mild: 3, hot: 4 } },
   careful: { id: 'careful', name: 'Walter’s', style: 'Never takes a risk', recipe: 'classic', price: 1.08, stock: 0.95, promo: 0, reserve: 6500, wants: ['juicer'], undercut: 0, learn: 0.5, ice: { cold: 2, mild: 3, hot: 3 } },
-  bold: { id: 'bold', name: 'Max’s', style: 'Loud, busy and undercutting', recipe: 'classic', price: 0.97, stock: 1.05, promo: 0.35, reserve: 2500, wants: ['signage', 'cooler'], undercut: 2, learn: 0.6, ice: { cold: 2, mild: 3, hot: 3 } },
+  bold: { id: 'bold', name: 'Max’s', style: 'Loud, busy and undercutting', recipe: 'classic', price: 1.02, stock: 1.05, promo: 0.35, reserve: 2500, wants: ['signage', 'cooler'], undercut: 2, learn: 0.6, ice: { cold: 2, mild: 3, hot: 3 } },
   adaptive: { id: 'adaptive', name: 'Ada’s', style: 'Learns what works', recipe: 'classic', price: 1, stock: 1.05, promo: 0.3, reserve: 4000, wants: ['signage', 'cooler'], undercut: 0, learn: 1, ice: { cold: 2, mild: 3, hot: 3 } },
 };
