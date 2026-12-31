@@ -1,0 +1,36 @@
+# Stall Street: design (approved 2026-12-31)
+
+Visual proposal: https://claude.ai/artifact/3C6r3YaJ6t3reu3T2YwenV
+
+## Intent
+A casual, mobile-first market tycoon. Simple to learn, quick to play, replayable. Smart economy underneath, four
+decisions on top. Inspired by the feel of Lemonade Tycoon, with none of its art, interface or branding.
+
+**Goals:** understood within a minute; a day prepared in 10–20 seconds; a trading day in 15–25 seconds; good decisions
+rewarded; looks like a premium mobile game; works offline.
+**Not goals (yet):** coffee, ice cream and smoothies; accounts; online play.
+**Must never have:** pay-to-win, waiting timers, ingredient shopping, maintenance, employee contracts.
+
+## Decided with the owner
+- Name: Stall Street. Repository: `brijeshgor-cpu/stall-street`.
+- All three looks ship as free, cosmetic, switchable styles: Paper market (default), Toy town, Noon poster.
+- Quick Market ships in Phase 2 with the core.
+
+## Approaches considered
+- **Three.js + TypeScript (chosen).** Real light, shadow and weather; content is assembled in code. Needs care on old phones.
+- PixiJS sprites. Lightest, but every stall, person and weather state would need drawing.
+- Unity or Godot. Best tooling, but a large download and harder to test automatically.
+
+## Rules
+- Weather is sky (sunny, cloudy, rainy) and temperature (cold, mild, hot). The forecast is always right about weather and
+  gives a range for the crowd.
+- Each passer-by: notices a stall → wants a drink → compares stalls with walking on → waits, or leaves → rates it.
+- Unsold lemonade is thrown away. Costs are supplies, rent, promotion and upgrades. Total profit = cash − starting cash.
+- Rivals use the same rules and engine. They see the forecast, their own books and yesterday's public prices, never the
+  player's current choices.
+- A trader who runs out of money gets free rent and up to 10 free cups that day. No dead ends.
+- The simulation runs first and yields a record for every person. The animation plays that record; it never invents a sale.
+
+## Phases
+2. Core and Quick Market. 3. Career: eight upgrades, six locations, reputation, unlocks. 4. Market Wars, Daily Challenge,
+up to three rivals. 5. Sound, haptics, accessibility, performance, balance.
