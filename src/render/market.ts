@@ -1,15 +1,18 @@
 import * as T from 'three';
-import type { CrowdId, DayResult, Forecast, Person } from '../sim/types';
-import { Kit, at, noise } from './kit';
+import type { CrowdId, DayResult, Forecast, Person, PlaceId } from '../sim/types';
+import { Kit, at, free, noise } from './kit';
 import { L } from './looks';
 import { RATE } from './rate';
 import { People, variant, type Figure } from './people';
-import { Stall, priceText, textTexture, type StallView } from './stall';
-import { cloud, park } from './world';
+import { Stall, TABLES, priceText, textTexture, type StallView } from './stall';
+import { cloud, scenery } from './world';
 
 export type View = 'home' | 'prep' | 'trade';
 const WALK = 6 / RATE; // ground units per trading minute
-const SPOTS: [number, number][] = [[1.9, -1.35], [-3.9, -1.35]];
+/** Where the stalls stand in each place, yours first. */
+const SPOTS: Record<PlaceId, [number, number][]> = { street: [[0.6, -1.35]], park: [[1.9, -1.35], [-3.9, -1.35]], high: [[3.5, -1.35], [-1, -1.35], [-5.5, -1.35]], shop: [[2.7, -1.35], [-6.4, -1.35]] };
+/** Tables stand beside your shop; seats are numbered in pairs. */
+const seatAt = (seat: number): [number, number, number] => { const [x, z] = TABLES[Math.floor(seat / 2) % TABLES.length], s = seat % 2 ? 1 : -1; return [SPOTS.shop[0][0] + x + s * 0.46, SPOTS.shop[0][1] + z, s > 0 ? -Math.PI / 2 : Math.PI / 2]; };
 /** How wide the view is, and where down the screen the stalls sit. */
 const VIEWS: Record<View, { w: number; f: number }> = { home: { w: 9.2, f: 0.45 }, prep: { w: 10.4, f: 0.235 }, trade: { w: 9.6, f: 0.45 } };
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -21,7 +24,7 @@ interface Pop { s: T.Sprite; t: number; x: number; y: number; z: number }
 export class Market {
   private ren: T.WebGLRenderer; private scene = new T.Scene(); private cam = new T.OrthographicCamera(-5, 5, 5, -5, -80, 160);
   private sun = new T.DirectionalLight(); private hemi = new T.HemisphereLight();
-  private people!: People; private stalls: Stall[] = []; private clouds: { g: T.Group; x: number; z: number }[] = [];
+  private kit = new Kit(); private place: PlaceId = 'park'; private spots = SPOTS.park; private ground: T.Object3D | null = null; private people!: People; private stalls: Stall[] = []; private clouds: { g: T.Group; x: number; z: number }[] = [];
   private rain: T.InstancedMesh | null = null; private drops: [number, number, number][] = []; private dummy = new T.Object3D();
   private actors: Actor[] = []; private day: DayResult | null = null; private views: StallView[] = []; private pops: Pop[] = []; private marks: { s: T.Sprite; a: Actor }[] = [];
   private crowd: CrowdId = 'mixed'; private strollers: { f: Figure; z: number; s: number; o: number }[] = [];
@@ -35,16 +38,19 @@ export class Market {
     this.scene.add(this.sun, this.hemi); this.build();
   }
   private build() {
-    const k = new Kit(); this.scene.background = new T.Color(L.bg); this.sun.position.set(...L.sunAt); this.sun.shadow.radius = L.blur;
-    this.scene.add(park(k)); this.people = new People(k, this.scene);
-    this.stalls = SPOTS.map(([x, z]) => { const s = new Stall(k, this.people, x, z); this.scene.add(s.g); return s; });
+    const k = this.kit; this.scene.background = new T.Color(L.bg); this.sun.position.set(...L.sunAt); this.sun.shadow.radius = L.blur;
+    this.ground = scenery(k, 'park'); this.scene.add(this.ground); this.people = new People(k, this.scene);
+    this.stalls = [0, 1, 2].map(() => { const s = new Stall(k, this.people); this.scene.add(s.g); return s; });
     const n = noise();
     this.clouds = ([[-3.2, 5.4, 5.2, 1.9], [3.1, 5.8, 6.6, 2.2], [-6.5, 9, 6, 2.4], [7, 8, 6, 2.2], [0.4, 9.5, 6.4, 2.1]] as const).map(([u, v, y, w]) => { const g = cloud(k, w), [x, z] = at(u, v); g.position.set(x, y, z); g.rotation.y = Math.PI / 4; this.scene.add(g); return { g, x, z }; });
     this.rain = new T.InstancedMesh(new T.BoxGeometry(0.03, 0.9, 0.02), new T.MeshBasicMaterial({ color: L.dark, transparent: true, opacity: 0.75 }), 320); this.rain.frustumCulled = false; this.rain.visible = false; this.scene.add(this.rain);
     this.drops = Array.from({ length: 320 }, () => [-9 + n() * 18, -14 + n() * 30, n() * 12]);
     this.strollers = Array.from({ length: 7 }, (_, i) => ({ f: this.people.get(variant(i * 5, 'mixed')), z: 1 + ((i * 7) % 5) * 0.55, s: (i % 2 ? 1 : -1) * (0.9 + (i % 4) * 0.16), o: i * 5.3 }));
   }
-  setStalls(v: StallView[]) { this.views = v; v.forEach((s, i) => this.stalls[i]?.update(s)); }
+  setPlace(p: PlaceId) {
+    if (p === this.place) return; this.place = p; this.spots = SPOTS[p]; if (this.ground) { this.scene.remove(this.ground); free(this.ground); } this.ground = scenery(this.kit, p); this.scene.add(this.ground);
+  }
+  setStalls(v: StallView[]) { this.views = v; this.stalls.forEach((s, i) => { const on = !!v[i] && !!this.spots[i]; s.g.visible = on; if (on) { s.g.position.set(this.spots[i][0], 0.06, this.spots[i][1]); s.update(v[i]); } }); }
   rivalColor(persona: string) { return L.rivals[persona]; }
   youColor() { return L.you; }
 
@@ -63,7 +69,7 @@ export class Market {
     this.clear(); this.day = day; this.strollers.forEach(s => (s.f.g.visible = false)); const lead = (this.edge + 4) / WALK;
     // Everyone who buys, queues or turns away is shown. Of those who just walk past, every third one is, to keep the path readable.
     this.actors = day.people.filter(p => p.stall !== null || (p.lost && p.lost.stall === 0) || p.id % 3 === 0).map(p => {
-      const focus = p.stall ?? (p.lost ? p.lost.stall : null), look = p.stall === null && p.lost && p.lost.why !== 'price', end = p.stall !== null ? p.served! : p.at + (look ? 7 : 0);
+      const focus = p.stall ?? (p.lost ? p.lost.stall : null), look = p.stall === null && p.lost && p.lost.why !== 'price', end = p.stall !== null ? p.leaves ?? p.served! : p.at + (look ? 7 : 0);
       return { p, f: null, from: (p.joined ?? p.at) - lead, to: end + lead, lane: 0.55 + ((p.id * 7) % 11) * 0.29, focus, pause: look ? 7 : 0, done: false };
     });
   }
@@ -71,24 +77,29 @@ export class Market {
   private stopPops() { this.pops.forEach(p => { this.scene.remove(p.s); p.s.material.dispose(); }); this.marks.forEach(m => { this.scene.remove(m.s); m.s.material.dispose(); }); this.pops = []; this.marks = []; }
   private sprite(text: string, bg: string, fg: string, w: number) { const k = `${text}|${bg}`; let t = this.texts.get(k); if (!t) this.texts.set(k, (t = textTexture(text, bg, fg, 256, 96, 56, 44))); const s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false })); s.renderOrder = 9; s.scale.set(w, w * 0.375, 1); this.scene.add(s); return s; }
   /** A sale at your stall, called once for each cup as it's served. */
-  sale(price: number) { if (this.pops.length > 5) return; const [x, z] = SPOTS[0]; this.pops.push({ s: this.sprite(`+${priceText(price)}`, L.board, '#ffffff', 1.15), t: 0, x: x - 0.2 + (this.pops.length % 2) * 0.35, y: 2, z: z + 1.5 }); }
+  sale(price: number) { if (this.pops.length > 5) return; const [x, z] = this.spots[0]; this.pops.push({ s: this.sprite(`+${priceText(price)}`, L.board, '#ffffff', 1.15), t: 0, x: x - 0.2 + (this.pops.length % 2) * 0.35, y: 2, z: z + 1.5 }); }
 
-  private slot(stall: number, j: number): [number, number] { const x = SPOTS[stall][0] - 0.3; return j < 3 ? [x + j * 0.1, 0.25 + j * 0.72] : [x + 0.2 - (j - 2) * 0.68, 1.75 + ((j - 3) % 2) * 0.12]; }
+  private slot(stall: number, j: number): [number, number] { const x = this.spots[stall][0] - 0.3; return j < 3 ? [x + j * 0.1, 0.25 + j * 0.72] : [x + 0.2 - (j - 2) * 0.68, 1.75 + ((j - 3) % 2) * 0.12]; }
   private act(a: Actor, t: number, dt: number) {
     const { p } = a; if (t < a.from || t > a.to || a.done) { if (a.f) { this.people.release(a.f); a.f = null; } return; }
-    const f = (a.f ??= this.people.get(variant(p.id, p.kind))), sx = a.focus === null ? -1 : SPOTS[a.focus][0]; f.umbrella.visible = this.weather?.sky === 'rainy';
-    let x: number, z: number, dir = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2, snap = true;
+    const f = (a.f ??= this.people.get(variant(p.id, p.kind))), sx = a.focus === null ? -1 : this.spots[a.focus]?.[0] ?? -1; f.umbrella.visible = this.weather?.sky === 'rainy';
+    let x: number, z: number, dir = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2, snap = true, sit = false;
     if (p.stall !== null) {
       const j = this.actors.reduce((n, o) => n + (o.p.stall === p.stall && o.p.joined! <= p.joined! && o.p.id < p.id && o.p.served! > t ? 1 : 0), 0);
       const [qx, qz] = this.slot(p.stall, Math.min(j, 8));
       if (t < p.joined!) { const left = p.joined! - t; x = qx - p.dir * WALK * left; z = a.lane + (qz - a.lane) * ease(1 - left / 9); }
       else if (t < p.served!) { x = qx; z = qz; dir = Math.PI; snap = false; }
-      else { const go = t - p.served!; x = qx + p.dir * WALK * go; z = qz + (a.lane - qz) * ease(go / 9) + 0.5 * ease(go / 3) * (1 - ease(go / 14)); snap = false; this.people.serve(f, this.views[p.stall]?.special); }
+      else if (p.seat !== undefined && p.stall === 0) {
+        const [tx, tz, face] = seatAt(p.seat), go = t - p.served!, off = t - p.leaves!; this.people.serve(f, p.drink === 'lemonade' ? this.views[0]?.special : p.drink); snap = false;
+        if (off < 0) { x = qx + (tx - qx) * ease(go / 6); z = qz + (tz - qz) * ease((go - 3) / 3); dir = go < 6 ? -Math.PI / 2 : face; sit = go > 7.5; f.umbrella.visible &&= !sit; }
+        else { x = tx + p.dir * WALK * Math.max(0, off - 3); z = tz + (a.lane - tz) * ease(off / 5); dir = off < 3 ? 0 : dir; }
+      }
+      else { const go = t - p.served!; x = qx + p.dir * WALK * go; z = qz + (a.lane - qz) * ease(go / 9) + 0.5 * ease(go / 3) * (1 - ease(go / 14)); snap = false; this.people.serve(f, p.drink === 'lemonade' ? this.views[p.stall]?.special : p.drink); }
     } else {
       const go = t - p.at; x = sx + p.dir * WALK * (go < 0 ? go : go < a.pause ? 0 : go - a.pause); z = a.lane; if (a.pause) { const near = 1 - ease((Math.abs(go - a.pause / 2) - a.pause / 2) / 10); z = a.lane + (Math.max(1, a.lane * 0.7) - a.lane) * near; if (go > 0 && go < a.pause) dir = Math.PI; }
     }
     const ox = f.x, oz = f.z; if (!f.fresh && !snap) { const q = 1 - Math.exp(-dt * 1.1); x = ox + (x - ox) * q; z = oz + (z - oz) * q; }
-    const moving = !f.fresh && Math.hypot(x - ox, z - oz) > 0.004; f.fresh = false; this.people.pose(f, x, z, dir, this.real, moving);
+    const moving = !f.fresh && Math.hypot(x - ox, z - oz) > 0.004; f.fresh = false; this.people.pose(f, x, z, dir, this.real, moving && !sit, sit);
     const why = p.lost?.stall === 0 && p.lost.why; if (why && t >= p.at && t < p.at + 2 && this.marks.length < 3 && !this.marks.some(m => m.a === a || Math.abs(m.a.p.at - p.at) < 4)) this.marks.push({ a, s: this.sprite({ queue: 'Too slow', soldout: 'Sold out?', price: 'Too dear' }[why], '#ffffff', '#a83226', 1.05) });
   }
 

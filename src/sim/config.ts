@@ -85,10 +85,10 @@ export const UPGRADES: UpgradeInfo[] = [
   { id: 'cooler', name: 'Larger cooler', price: 1600, benefit: 'Make up to 55 cups, not 32', quick: true },
   { id: 'juicer', name: 'Better juicer', price: 2000, benefit: 'Tastier from the same lemons', quick: true },
   { id: 'dispenser', name: 'Automatic dispenser', price: 1600, benefit: 'Serve each cup almost twice as fast', quick: true },
-  { id: 'fridge', name: 'Refrigerator', price: 9000, benefit: 'Keep half your unsold cups', quick: false },
-  { id: 'stall', name: 'Larger stall', price: 12000, benefit: 'Longer queue before people leave', quick: false },
-  { id: 'staff', name: 'Extra staff member', price: 22000, benefit: 'Open a second queue', quick: false },
-  { id: 'kiosk', name: 'Premium kiosk', price: 40000, benefit: 'Customers accept higher prices', quick: false },
+  { id: 'fridge', name: 'Refrigerator', price: 4000, benefit: 'Keep half your unsold lemonade', quick: false },
+  { id: 'stall', name: 'Larger stall', price: 4500, benefit: 'Longer queue before people leave', quick: false },
+  { id: 'staff', name: 'Extra staff member', price: 9000, benefit: 'Open a second queue', quick: false },
+  { id: 'kiosk', name: 'Premium kiosk', price: 12000, benefit: 'Customers accept higher prices', quick: false },
 ];
 export const upgradeInfo = (id: UpgradeId) => UPGRADES.find(u => u.id === id)!;
 

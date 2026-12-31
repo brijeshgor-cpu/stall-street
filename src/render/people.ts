@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { CrowdId, SpecialId } from '../sim/types';
+import type { CrowdId } from '../sim/types';
 import { Kit } from './kit';
 import { L } from './looks';
 
@@ -30,11 +30,11 @@ export class People {
     f.g.visible = true; f.cup.visible = false; f.fresh = true; return f;
   }
   /** Hand over a drink in the right colour. */
-  serve(f: Figure, s: SpecialId | null | undefined) { if (f.cup.visible) return; f.cup.visible = true; const from = this.cups[s ?? 'none']; f.cup.children.forEach((m, i) => ((m as T.Mesh).geometry = (from.children[i] as T.Mesh).geometry)); }
+  serve(f: Figure, s: string | null | undefined) { if (f.cup.visible) return; f.cup.visible = true; const from = this.cups[s ?? 'none']; f.cup.children.forEach((m, i) => ((m as T.Mesh).geometry = (from.children[i] as T.Mesh).geometry)); }
   release(f: Figure) { f.g.visible = false; this.pool.push(f); }
-  pose(f: Figure, x: number, z: number, dir: number, t: number, moving: boolean) {
+  pose(f: Figure, x: number, z: number, dir: number, t: number, moving: boolean, sit = false) {
     const w = Math.sin(t * 11 + f.phase); f.x = x; f.z = z; f.g.position.set(x, 0.12, z);
-    f.g.rotation.y = dir; f.b.position.y = moving ? Math.abs(w) * 0.03 : 0; f.legs.forEach((l, j) => (l.rotation.x = moving ? w * (j ? 0.55 : -0.55) : 0));
+    f.g.rotation.y = dir; f.b.position.y = sit ? -0.22 : moving ? Math.abs(w) * 0.03 : 0; f.legs.forEach((l, j) => (l.rotation.x = sit ? -1.45 : moving ? w * (j ? 0.55 : -0.55) : 0));
   }
 
   private makeLeg(i: number, kind: CrowdId = 'mixed') { const { k } = this, l = new T.Group(), bare = kind === 'joggers' || kind === 'school'; k.cyl(l, 0.06, 0.05, 0.7, bare ? L.skin[(i * 3 + 1) % 4] : kind === 'office' || i % 2 ? L.dark : L.cloth[(i * 2 + 3) % 7], 0, -0.35, 0, { line: false }, 8); k.box(l, 0.1, 0.07, 0.2, L.dark, 0, -0.68, 0.04, { line: false }); return l; }

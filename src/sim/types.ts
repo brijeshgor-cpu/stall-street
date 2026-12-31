@@ -12,12 +12,21 @@ export type OfferId = 'coach' | 'lemons' | 'judge' | 'helper';
 /** A one-day proposition, the same for every trader. Money in pence. */
 export interface Offer { id: OfferId; fee: number; cups: number; price: number; prize: number; target: number }
 
+export type PlaceId = 'street' | 'park' | 'high' | 'shop';
+/** What a shop can sell. Stalls sell lemonade only. */
+export type DrinkId = 'lemonade' | 'warm' | 'fizz';
+export type StaffId = 'priya' | 'tom' | 'lena';
+export type DecorId = 'plants' | 'lights' | 'toys' | 'mural';
+export interface Shop { name: string; color: string; tables: number; staff: StaffId[]; decor: DecorId[]; fizz: boolean }
+/** A second or third drink on a shop's menu. The recipe's `ice` is that drink's own third ingredient. */
+export interface MenuItem { id: Exclude<DrinkId, 'lemonade'>; recipe: Recipe; cups: number; price: number }
+
 export interface Recipe { lemons: number; sugar: number; ice: number }
 /** Everything a trader chooses each day. Price in pence. */
-export interface Decision { recipe: Recipe; cups: number; price: number; promote: boolean; special?: SpecialId | null; accept?: boolean }
+export interface Decision { recipe: Recipe; cups: number; price: number; promote: boolean; special?: SpecialId | null; accept?: boolean; menu?: MenuItem[] }
 export interface Forecast { sky: Sky; temp: Temp; degrees: number; low: number; high: number; crowd: CrowdId }
 
-export interface StallInput { decision: Decision; upgrades: UpgradeId[]; reputation: number; /** Cups promised before opening. */ presold?: number; helper?: boolean }
+export interface StallInput { decision: Decision; upgrades: UpgradeId[]; reputation: number; /** Cups promised before opening. */ presold?: number; helper?: boolean; shop?: Shop | null }
 
 export type LostWhy = 'queue' | 'soldout' | 'price';
 export interface Person {
@@ -28,6 +37,7 @@ export interface Person {
   dir: 1 | -1;
   /** Stall bought from, or null if they walked on. */
   stall: number | null;
+  drink?: DrinkId; paid?: number; /** Table seat taken, and when they get up. */ seat?: number; leaves?: number;
   joined?: number; served?: number; satisfaction?: number; comment?: Comment;
   /** Where a sale was lost, if any. They may still have bought next door. */
   lost?: { stall: number; why: LostWhy };
@@ -42,6 +52,9 @@ export interface StallDay {
   satisfaction: number; reputation: number;
   comments: Partial<Record<Comment, number>>;
   longestQueue: number;
+  /** Money from customers, cake included. */
+  takings: number; cakes: number; noTable: number;
+  by: Partial<Record<DrinkId, { made: number; sold: number; comments: Partial<Record<Comment, number>> }>>;
 }
 export interface DayResult { people: Person[]; stalls: StallDay[]; passers: number }
 

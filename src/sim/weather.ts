@@ -1,31 +1,26 @@
 import { CONFIG, CROWDS, OFFER_WEIGHTS } from './config';
 import { pickWeighted, rngFor } from './rng';
-import type { CrowdId, Forecast, Offer, Temp } from './types';
+import { PLACES, type Place } from './places';
+import type { CrowdId, Forecast, Offer, Sky, Temp } from './types';
 
 /** The forecast is always right about weather; the crowd is a range. */
-export function forecast(seed: number, day: number): Forecast {
-  const w = CONFIG.weather, roll = (d: number) => {
-    const r = rngFor(seed, d, 'weather');
-    const sky = pickWeighted(r, w.sky);
-    return { sky, temp: pickWeighted(r, w.temp[sky]) as Temp, r };
-  };
-  let { sky, temp, r } = roll(day);
-  // never the same weather three days running
-  if (day > 2) {
-    const a = forecast(seed, day - 1), b = forecast(seed, day - 2);
-    if (a.sky === sky && b.sky === sky && a.temp === temp && b.temp === temp) sky = sky === 'cloudy' ? 'sunny' : 'cloudy';
+export function forecast(seed: number, day: number, place: Place = PLACES.park): Forecast {
+  const w = CONFIG.weather; type W = { sky: Sky; temp: Temp } | null; let one = null as W, two = null as W, sky: Sky = 'sunny', temp: Temp = 'mild', r = rngFor(seed, day, 'weather');
+  for (let d = 1; d <= day; d++) {
+    r = rngFor(seed, d, 'weather'); sky = pickWeighted(r, w.sky); temp = pickWeighted(r, w.temp[sky]) as Temp;
+    // never the same weather three days running
+    if (one && two && one.sky === sky && two.sky === sky && one.temp === temp && two.temp === temp) sky = sky === 'cloudy' ? 'sunny' : 'cloudy';
+    two = one; one = { sky, temp };
   }
-  const [lo, hi] = w.degrees[temp];
-  const mid = CONFIG.location.passers * w.footfall[sky] * w.footfallTemp[temp], s = CONFIG.location.spread;
-  const five = (n: number) => Math.round(n / 5) * 5;
-  return { sky, temp, degrees: Math.round(lo + r() * (hi - lo)), low: five(mid * (1 - s)), high: five(mid * (1 + s)), crowd: crowdFor(seed, day) };
+  const [lo, hi] = w.degrees[temp], mid = place.passers * w.footfall[sky] * w.footfallTemp[temp], s = place.spread, five = (n: number) => Math.round(n / 5) * 5;
+  return { sky, temp, degrees: Math.round(lo + r() * (hi - lo)), low: five(mid * (1 - s)), high: five(mid * (1 + s)), crowd: crowdFor(seed, day, place) };
 }
 
 /** The first day is always an ordinary crowd, and no special crowd comes two days running. */
-function crowdFor(seed: number, day: number): CrowdId {
-  if (day <= 1) return 'mixed';
-  const c = pickWeighted(rngFor(seed, day, 'who'), Object.fromEntries(Object.entries(CROWDS).map(([k, v]) => [k, v.weight])) as Record<CrowdId, number>);
-  return c === crowdFor(seed, day - 1) ? 'mixed' : c;
+function crowdFor(seed: number, day: number, place: Place): CrowdId {
+  const weights = Object.fromEntries(Object.entries(CROWDS).map(([k, v]) => [k, v.weight * (place.crowds[k as CrowdId] ?? 1)])) as Record<CrowdId, number>; let last: CrowdId = 'mixed';
+  for (let d = 2; d <= day; d++) { const c = pickWeighted(rngFor(seed, d, 'who'), weights); last = c === last ? 'mixed' : c; }
+  return last;
 }
 /** Today's offer, if any. Everyone gets the same one. */
 export function offerFor(seed: number, day: number): Offer | null {

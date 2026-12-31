@@ -1,12 +1,13 @@
 import { CROWDS, PERSONAS, PRESETS, SPECIALS, SPECIAL_IDS, specialBonus } from '../src/sim/config';
 import { chooseUpgrade, decide, type RivalView } from '../src/sim/ai';
 import { buyUpgrade, newMatch, nextDay, playDay, todayForecast, todayOffer, total, type Match } from '../src/sim/match';
+import { PLACES } from '../src/sim/places';
 import { rngFor } from '../src/sim/rng';
 import type { Decision, PersonaId, SpecialId, UpgradeId } from '../src/sim/types';
 
 export type Bot = { want?: (m: Match) => UpgradeId | null; choose: (m: Match) => Decision };
 export const ids = Object.keys(PERSONAS) as PersonaId[];
-const view = (m: Match): RivalView => ({ day: m.day, days: m.days, forecast: todayForecast(m), cash: m.you.cash, reputation: m.you.reputation, upgrades: m.you.upgrades, specials: m.specials, offer: todayOffer(m), own: m.you.log, pricesYesterday: m.rivals.flatMap(r => r.log.at(-1)?.decision.price ?? []) });
+const view = (m: Match): RivalView => ({ day: m.day, days: m.days, forecast: todayForecast(m), cash: m.you.cash, reputation: m.you.reputation, upgrades: m.you.upgrades, specials: m.specials, offer: todayOffer(m), place: { ...PLACES[m.place], skill: 0 }, shop: false, own: m.you.log, pricesYesterday: m.rivals.flatMap(r => r.log.at(-1)?.decision.price ?? []) });
 /** Plays one of the rival styles from the player's seat, using the same public view. */
 const as = (id: PersonaId): Bot => ({ want: m => chooseUpgrade(PERSONAS[id], view(m)), choose: m => decide(PERSONAS[id], view(m), rngFor(m.seed, m.day, 'bot')) });
 const fixed = (d: Partial<Decision>): Bot => ({ choose: () => ({ recipe: PRESETS.classic, cups: 40, price: 120, promote: false, ...d }) });

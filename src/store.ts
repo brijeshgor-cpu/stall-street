@@ -1,10 +1,12 @@
-import { fit, todayOffer, type Match } from './sim/match';
+import { STARS, type Career } from './sim/career';
+import { ORDER } from './sim/places';
+import { fit, placeOf, todayOffer, type Match } from './sim/match';
 import { CONFIG, PERSONAS, SPECIALS } from './sim/config';
 import type { SpecialId } from './sim/types';
 
-export interface Save { v: 1; match: Match | null; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[] }
+export interface Save { v: 1; match: Match | null; career: Career | null; mode: 'quick' | 'career'; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[] }
 const KEY = 'stall-street';
-export const fresh = (): Save => ({ v: 1, match: null, speed: 1, played: 0, won: 0, best: null, beaten: [] });
+export const fresh = (): Save => ({ v: 1, match: null, career: null, mode: 'quick', speed: 1, played: 0, won: 0, best: null, beaten: [] });
 
 /** Extra ingredients earned so far. Kept for good, and shared with whoever you play. */
 export const unlocked = (s: Pick<Save, 'played' | 'won' | 'beaten'>): SpecialId[] => ['mint', ...(s.played >= 1 ? ['strawberry' as const] : []), ...(s.won >= 1 ? ['ginger' as const] : []), ...(s.beaten.length >= 3 ? ['honey' as const] : [])];
@@ -19,6 +21,15 @@ function goodMatch(m: any): m is Match {
     && goodTrader(m.you) && Array.isArray(m.rivals) && m.rivals.length > 0 && m.rivals.every((r: any) => goodTrader(r) && r.persona in PERSONAS)
     && m.you.log.length === (m.phase === 'prep' ? m.day - 1 : m.day) && m.rivals.every((r: any) => r.log.length === m.you.log.length);
 }
+const obj = (x: any) => !!x && typeof x === 'object' && !Array.isArray(x);
+function goodCareer(c: any): c is Career {
+  const m = c?.match; if (c?.v !== 1 || !m || m.v !== 2 || m.mode !== 'career' || !ORDER.includes(m.place) || !['prep', 'results'].includes(m.phase)) return false;
+  const shop = (s: any) => obj(s) && typeof s.name === 'string' && /^#[0-9a-f]{6}$/i.test(s.color) && num(s.tables) && Array.isArray(s.staff) && Array.isArray(s.decor);
+  return num(m.seed) && num(m.day) && num(c.made) && num(c.days) && num(c.allMade) && obj(c.beaten) && Array.isArray(c.stars) && c.stars.every((x: any) => x in STARS) && Array.isArray(m.specials) && m.specials.every((x: any) => x in SPECIALS)
+    && goodTrader(m.you) && num(m.you.kept) && (m.place === 'shop') === !!m.you.shop && (!m.you.shop || (shop(m.you.shop) && Array.isArray(m.you.next.menu))) && Array.isArray(m.rivals) && m.rivals.every((r: any) => goodTrader(r) && r.persona in PERSONAS) && (m.phase === 'prep' || (m.you.log.length > 0 && m.rivals.every((r: any) => r.log.length > 0)));
+}
+/** Matches saved before Career existed don't have its fields. */
+const older = (m: any) => { if (m?.v === 2 && !m.place) { m.place = 'park'; for (const t of [m.you, ...(m.rivals ?? [])]) if (t) { t.kept ??= 0; t.shop ??= null; for (const d of t.log ?? []) if (d?.result) { d.result.takings ??= d.ledger?.revenue ?? 0; d.result.cakes ??= 0; d.result.noTable ??= 0; d.result.by ??= { lemonade: { made: d.result.made, sold: d.result.sold, comments: d.result.comments } }; } } } return m; };
 /** Read whatever is there and keep only the parts that make sense. */
 export function parse(text: string | null): Save {
   const s = fresh();
@@ -28,7 +39,9 @@ export function parse(text: string | null): Save {
     if (d.speed === 2) s.speed = 2;
     if (num(d.played)) s.played = d.played; if (num(d.won)) s.won = d.won; if (num(d.best)) s.best = d.best;
     if (Array.isArray(d.beaten)) s.beaten = d.beaten.filter((x: unknown) => typeof x === 'string' && x in PERSONAS);
-    if (goodMatch(d.match)) { const m: Match = d.match; m.you.next = fit(m.you, m.you.next, m.phase === 'prep' ? todayOffer(m) : null, m.specials); s.match = m; }
+    if (d.mode === 'career') s.mode = 'career';
+    if (goodCareer(d.career)) { const c: Career = d.career, m = c.match; m.you.next = fit(m.you, m.you.next, m.phase === 'prep' ? todayOffer(m) : null, m.specials, placeOf(m)); s.career = c; }
+    if (goodMatch(older(d.match))) { const m: Match = d.match; m.you.next = fit(m.you, m.you.next, m.phase === 'prep' ? todayOffer(m) : null, m.specials); s.match = m; }
   } catch { /* damaged save: start fresh */ }
   return s;
 }

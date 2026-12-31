@@ -10,9 +10,12 @@ npm run dev        # play locally
 ./check.sh         # types, tests (rules and balance), build
 npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, sizes, days or flat for one part
 ```
+**Modes:** Quick Market (eight days, one rival) and Career (Maple Road, the park and the high street, then your own shop).
+
 **Play it:** https://brijeshgor-cpu.github.io/stall-street/
 
 GitHub Pages serves the repo root, so the built game is committed there. After a change, run `npm run release` and commit.
+The help guide's pictures come from the game itself: run `npm run shots` after changing how it looks.
 Don't edit the root `index.html`, `assets/` or `sw.js` by hand.
 
 `npm run build` writes the whole game to `dist/`. It's static, works from any folder and plays offline once loaded.

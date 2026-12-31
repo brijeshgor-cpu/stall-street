@@ -4,7 +4,7 @@ import { App } from './ui/app';
 import { forecast, offerFor } from './sim/weather';
 
 /** For automated tests: a seed and day with this crowd and offer. */
-const findDay = (crowd: string, offer: string) => { for (let seed = 1; ; seed++) for (let day = 3; day < 8; day++) if (forecast(seed, day).crowd === crowd && offerFor(seed, day)?.id === offer) return { seed, day }; };
+const findDay = (crowd: string, offer: string, temp?: string) => { for (let seed = 1; ; seed++) for (let day = 3; day < 8; day++) if (forecast(seed, day).crowd === crowd && offerFor(seed, day)?.id === offer && (!temp || forecast(seed, day).temp === temp)) return { seed, day }; };
 
 const start = () => { const app = new App(document.querySelector('#scene')!, document.querySelector('#ui')!); if (location.hash === '#test') { (window as any).app = app; (window as any).find = findDay; } };
 // The price boards are drawn with the game's font, so wait for it briefly.

@@ -1,9 +1,10 @@
 import { CONFIG as C, PERSONAS, SPECIALS } from './config';
 import type { Trader } from './match';
-import type { Comment, Recipe } from './types';
+import { DRINKS } from './places';
+import type { Comment, DrinkId, Recipe } from './types';
 
 export interface Insight { title: string; text: string }
-export const pounds = (p: number) => `${p < 0 ? '−' : ''}£${(Math.abs(p) / 100).toFixed(2)}`;
+export const pounds = (p: number) => `${p < 0 ? '−' : ''}£${(Math.abs(p) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
 export const clock = (min: number) => { const m = Math.round(C.opensAt + min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const COMMENTS: Record<Comment, string> = {
   'great-value': 'Great value', excellent: 'Excellent lemonade', 'too-sweet': 'Too sweet', 'too-sour': 'Too sour', watery: 'A bit watery', 'needs-ice': 'Not cold enough',
@@ -17,33 +18,45 @@ const TASTE: Partial<Record<Comment, Insight>> = {
   'too-icy': { title: 'There was too much ice', text: 'Cut the ice when it’s cool.' },
 };
 
+const OTHER: Record<Exclude<DrinkId, 'lemonade'>, [string, string, string, string]> = { warm: ['Not enough ginger', 'Too much ginger', 'Add more ginger, above all when it’s cold.', 'Use less ginger when it’s mild.'], fizz: ['A bit flat', 'Too fizzy', 'Add more fizz.', 'Use a little less fizz.'] };
+const words = (k: Comment, id: DrinkId): string => (id === 'lemonade' ? COMMENTS[k] : k === 'needs-ice' ? OTHER[id][0] : k === 'too-icy' ? OTHER[id][1] : k === 'excellent' ? `Excellent ${DRINKS[id].name.toLowerCase()}` : COMMENTS[k]);
+
 /** What customers said, most common first, including people who left. */
 export function feedback(t: Trader): { text: string; n: number }[] {
   const { result: r, decision: d } = t.log.at(-1)!, extra = d.special ? SPECIALS[d.special].name.toLowerCase() : '';
-  const all = Object.entries(r.comments).map(([k, n]) => ({ text: k === 'loved-special' ? `Loved the ${extra}` : k === 'odd-special' ? `Not sure about the ${extra}` : COMMENTS[k as Comment], n: n! }));
+  const all: { text: string; n: number }[] = [];
   const put = (text: string, n: number) => { const e = all.find(a => a.text === text); if (e) e.n += n; else if (n) all.push({ text, n }); };
+  for (const [id, b] of Object.entries(r.by)) for (const [k, n] of Object.entries(b!.comments)) put(k === 'loved-special' ? `Loved the ${extra}` : k === 'odd-special' ? `Not sure about the ${extra}` : words(k as Comment, id as DrinkId), n!);
+  put('No free table', r.noTable);
   put('Ran out of stock', r.lostSoldOut); put('Service was too slow', r.lostQueue); put('Too expensive', r.lostPrice);
   return all.filter(a => a.n >= 2).sort((a, b) => b.n - a.n).slice(0, 3);
 }
 
 /** What yesterday's customers made of each ingredient. Null before the first sale. */
-export function tasting(t: Trader): Record<keyof Recipe, { text: string; ok: boolean }> | null {
-  const r = t.log.at(-1)?.result; if (!r?.sold) return null;
+export function tasting(t: Trader, id: DrinkId = 'lemonade'): Record<keyof Recipe, { text: string; ok: boolean }> | null {
+  const r = t.log.at(-1)?.result.by[id]; if (!r?.sold) return null;
   const say = (...cs: [Comment, string][]) => { const top = cs.map(([k, text]) => ({ text, n: r.comments[k] ?? 0 })).sort((a, b) => b.n - a.n)[0]; return top.n >= Math.max(2, r.sold * 0.12) ? { text: top.text, ok: false } : { text: 'No complaints', ok: true }; };
-  return { lemons: say(['watery', 'Too weak']), sugar: say(['too-sweet', 'Too sweet'], ['too-sour', 'Too sour']), ice: say(['needs-ice', 'Too warm'], ['too-icy', 'Too icy']) };
+  return { lemons: say(['watery', 'Too weak']), sugar: say(['too-sweet', 'Too sweet'], ['too-sour', 'Too sour']), ice: id === 'lemonade' ? say(['needs-ice', 'Too warm'], ['too-icy', 'Too icy']) : say(['needs-ice', 'Too little'], ['too-icy', 'Too much']) };
 }
 
 /** One or two reasons for how the day went, biggest money effect first. */
-export function insights(t: Trader, rival: Trader): Insight[] {
-  const { result: r, decision: d, forecast: f, ledger: l, offer } = t.log.at(-1)!, o = rival.log.at(-1)!, out: (Insight & { w: number })[] = [];
-  const unit = r.made ? l.supplies / r.made : 0, margin = Math.max(0, d.price - unit), name = PERSONAS[rival.persona!].name;
+export function insights(t: Trader, rival?: Trader): Insight[] {
+  const { result: r, decision: d, forecast: f, ledger: l, offer } = t.log.at(-1)!, o = rival?.log.at(-1), out: (Insight & { w: number })[] = [];
+  const unit = r.made ? l.supplies / r.made : 0, margin = Math.max(0, d.price - unit), name = rival ? PERSONAS[rival.persona!].name : '';
   const add = (w: number, title: string, text: string) => out.push({ w, title, text });
   if (r.lostSoldOut > 2) add(r.lostSoldOut * margin, `You ran out at ${clock(r.soldOutAt ?? 0)}`, `${r.lostSoldOut} more people wanted a cup. Make more, or charge a little more, on a day like this.`);
-  if (r.lostQueue > 2) add(r.lostQueue * margin, 'The queue cost you sales', `${r.lostQueue} people gave up on the wait. ${t.upgrades.includes('dispenser') ? 'A higher price would shorten the queue and earn more a cup.' : 'A dispenser would serve them faster.'}`);
-  if (r.lostPrice > Math.max(4, r.sold * 0.25)) add(r.lostPrice * margin * 0.6, `${pounds(d.price)} put people off`, `${r.lostPrice} people would have bought at a lower price.${o.decision.price < d.price ? ` ${name} charged ${pounds(o.decision.price)}.` : ''}`);
-  if (r.unsold > Math.max(4, r.made * 0.2)) add(r.unsold * unit * 1.5, `You threw away ${r.unsold} cups`, `That’s ${pounds(Math.round(r.unsold * unit))} of supplies. Make fewer when the crowd is small or it’s cold.`);
-  const taste = Object.entries(r.comments).filter(([k]) => k in TASTE).sort((a, b) => b[1]! - a[1]!)[0];
-  if (taste && taste[1]! > r.sold * 0.25) { const x = TASTE[taste[0] as Comment]!; add(taste[1]! * 25, x.title, x.text); }
+  if (r.lostQueue > 2) add(r.lostQueue * margin, 'The queue cost you sales', `${r.lostQueue} people gave up on the wait. ${t.upgrades.includes('dispenser') ? t.shop && !t.shop.staff.includes('priya') ? 'Priya would serve them faster.' : 'A higher price would shorten the queue and earn more a cup.' : 'A dispenser would serve them faster.'}`);
+  if (r.lostPrice > Math.max(4, r.sold * 0.25)) add(r.lostPrice * margin * 0.6, `${pounds(d.price)} put people off`, `${r.lostPrice} people would have bought at a lower price.${o && o.decision.price < d.price ? ` ${name} charged ${pounds(o.decision.price)}.` : ''}`);
+  const waste = r.unsold - (t.shop || t.upgrades.includes('fridge') ? t.kept : 0);
+  if (waste > Math.max(4, r.made * 0.2)) add(waste * unit * 1.5, `You threw away ${waste} cups`, `That’s ${pounds(Math.round(waste * unit))} of supplies. Make fewer when the crowd is small or it’s cold.`);
+  if (t.shop) {
+    if (r.noTable > Math.max(4, r.sold * 0.12)) add(r.noTable * d.price * 0.25, `${r.noTable} people found no free table`, 'They bought a drink but would have been happier sitting down. Another table would help.');
+    const ids = Object.keys(r.by) as DrinkId[], gone = ids.find(i => r.by[i]!.made > 4 && r.by[i]!.sold >= r.by[i]!.made), left = ids.find(i => i !== gone && r.by[i]!.made - r.by[i]!.sold > r.by[i]!.made * 0.3);
+    if (gone && left && r.soldOutAt === null) add(r.sold * margin * 0.12, `The ${DRINKS[gone].name.toLowerCase()} sold out first`, `You had ${DRINKS[left].name.toLowerCase()} left over. Shift some cups across on a day like this.`);
+    for (const i of ids.filter(x => x !== 'lemonade')) { const c = r.by[i]!.comments, a = c['needs-ice'] ?? 0, b = c['too-icy'] ?? 0, n = Math.max(a, b); if (n > Math.max(3, r.by[i]!.sold * 0.3)) add(n * 25, `${DRINKS[i].name}: ${OTHER[i as 'warm'][a > b ? 0 : 1].toLowerCase()}`, OTHER[i as 'warm'][a > b ? 2 : 3]); }
+  }
+  const taste = Object.entries(r.by.lemonade?.comments ?? {}).filter(([k]) => k in TASTE).sort((a, b) => b[1]! - a[1]!)[0];
+  if (taste && taste[1]! > r.by.lemonade!.sold * 0.3) { const x = TASTE[taste[0] as Comment]!; add(taste[1]! * 25, x.title, x.text); }
   if (d.special && (r.comments['odd-special'] ?? 0) > r.sold * 0.25) { const n = SPECIALS[d.special]; add((r.comments['odd-special'] ?? 0) * 25, `The ${n.name.toLowerCase()} didn’t suit today`, `It’s ${n.hint}. Leave it out when the day doesn’t fit.`); }
   if (d.accept && offer?.id === 'judge') add(1e6, l.extra ? 'The critic loved your stall' : 'The critic wasn’t won over', l.extra ? `You won ${pounds(l.extra)} for a ${pounds(offer.fee)} entry.` : `They wanted ${Math.round(offer.target * 100)}% happy customers and found ${Math.floor(r.satisfaction * 100)}%.`);
   if (d.accept && offer?.id === 'coach') add(offer.cups * (offer.price - unit) * 0.8, `The coach party paid ${pounds(l.extra)}`, r.lostSoldOut > 2 && offer.price < d.price ? `You later ran out, and those ${offer.cups} cups would have sold for more.` : 'Those cups were sold before you opened, whatever the weather.');
