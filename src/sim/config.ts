@@ -73,7 +73,7 @@ export const RIVAL_ERROR = { stock: 0.24, price: 0.13, weather: 0.55, firstUpgra
 export interface Persona { id: PersonaId; name: string; style: string; recipe: PresetId; price: number; stock: number; promo: number; reserve: number; wants: UpgradeId[]; undercut: number; learn: number; ice: Record<Temp, number> }
 /** price and stock multiply the rival's own estimate of a fair price and of demand. */
 export const PERSONAS: Record<PersonaId, Persona> = {
-  budget: { id: 'budget', name: 'Penny’s', style: 'Cheap and cheerful', recipe: 'budget', price: 0.9, stock: 1.05, promo: 0.1, reserve: 2500, wants: ['signage', 'cooler'], undercut: 0, learn: 0.6, ice: { cold: 1, mild: 2, hot: 3 } },
+  budget: { id: 'budget', name: 'Penny’s', style: 'Cheap and cheerful', recipe: 'budget', price: 0.84, stock: 1.05, promo: 0.1, reserve: 2500, wants: ['signage', 'cooler'], undercut: 0, learn: 0.6, ice: { cold: 1, mild: 2, hot: 3 } },
   premium: { id: 'premium', name: 'Rosa’s', style: 'The best, at a price', recipe: 'premium', price: 1.1, stock: 0.95, promo: 0.1, reserve: 5000, wants: ['juicer'], undercut: 0, learn: 0.6, ice: { cold: 2, mild: 3, hot: 3 } },
   careful: { id: 'careful', name: 'Walter’s', style: 'Never takes a risk', recipe: 'classic', price: 1.08, stock: 0.95, promo: 0, reserve: 6500, wants: ['juicer'], undercut: 0, learn: 0.5, ice: { cold: 2, mild: 3, hot: 3 } },
   bold: { id: 'bold', name: 'Max’s', style: 'Loud, busy and undercutting', recipe: 'classic', price: 0.97, stock: 1.05, promo: 0.35, reserve: 2500, wants: ['signage', 'cooler'], undercut: 2, learn: 0.6, ice: { cold: 2, mild: 3, hot: 3 } },

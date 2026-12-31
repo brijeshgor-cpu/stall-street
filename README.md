@@ -1,0 +1,24 @@
+# Stall Street
+
+A casual, mobile-first market tycoon. Pick a recipe, how much to make and a price for the weather, then watch lunchtime
+happen. Quick Market: eight days against one of five rivals, highest profit wins.
+
+## Run it
+```
+npm install
+npm run dev        # play locally
+./check.sh         # types, tests (rules and balance), build
+npm run e2e        # plays the built game in a browser (needs Playwright's Chromium); add full, looks or flat for one part
+```
+`npm run build` writes the whole game to `dist/`. It's static, works from any folder and plays offline once loaded.
+
+## How it's put together
+- `src/sim` is the economy: pure TypeScript, whole pence, seeded. Every tunable number is in `src/sim/config.ts`.
+  `simulateDay` returns the totals and a record for every person who passed.
+- `src/render` plays those records in Three.js. It never invents a sale. Three looks: Paper market, Toy town, Noon poster.
+- `src/ui` is HTML over the scene. `src/store.ts` saves after every choice.
+- Rivals (`src/sim/ai.ts`) receive only a `RivalView`: the forecast, their own books and yesterday's public prices.
+
+After changing a number, run `SHOW=1 npm run balance -- --disable-console-intercept` to see every strategy's win rate.
+
+Design: `docs/superpowers/specs/`. Plan: `docs/superpowers/plans/`.

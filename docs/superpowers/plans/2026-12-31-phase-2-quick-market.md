@@ -21,17 +21,17 @@ per person. `src/render` plays those records in a Three.js scene. `src/ui` is HT
 5. No WebGL: menus and results still work. (Task 4)
 
 ## Tasks
-- [ ] **1. Day engine.** `rng.ts` (`rngFor(seed, day, stream)`), `config.ts`, `types.ts`, `weather.ts` (`forecast(seed, day)`),
+- [x] **1. Day engine.** `rng.ts` (`rngFor(seed, day, stream)`), `config.ts`, `types.ts`, `weather.ts` (`forecast(seed, day)`),
   `day.ts` (`simulateDay({seed, day, forecast, stalls})` → `{people, stalls: StallDay[]}`). Tests: dearer price sells fewer; recipe
   changes satisfaction and depends on temperature; short stock loses sales; each upgrade helps; cups sold = buyer records;
   revenue − costs = profit; deterministic.
-- [ ] **2. Match and rivals.** `ai.ts` (`decide(persona, view, rng)`), `match.ts` (`newMatch`, `buyUpgrade`, `playDay`, `maxCups`),
+- [x] **2. Match and rivals.** `ai.ts` (`decide(persona, view, rng)`), `match.ts` (`newMatch`, `buyUpgrade`, `playDay`, `maxCups`),
   `insights.ts`. Tests: rival's choice is identical whatever the player picks that day; cash ledger adds up over 8 days;
   penniless trader can trade; insights name the real cause. Balance: over seeded matches no fixed strategy wins more than
   60% against the mixed field, and a thoughtful player clearly beats a careless one.
-- [ ] **3. Save.** `store.ts` (`load`, `save`), versioned, validated, tolerant of blocked storage. The day is saved before its
+- [x] **3. Save.** `store.ts` (`load`, `save`), versioned, validated, tolerant of blocked storage. The day is saved before its
   animation starts, so a reload lands on its results.
-- [ ] **4. Scene.** `looks.ts`, `props.ts`, `people.ts`, `market.ts`: three looks, sun, cloud, rain, hot and cold; person records
+- [x] **4. Scene.** `looks.ts`, `props.ts`, `people.ts`, `market.ts`: three looks, sun, cloud, rain, hot and cold; person records
   played at 1×, 2× or skip; upgrades visible on stalls. Geometry merged to keep draw calls low.
-- [ ] **5. Interface.** Home, Get ready, Trading, Results, Upgrades, Match result, Looks.
-- [ ] **6. Ship.** Installable offline build, browser test of a full match at phone and tablet sizes, CI, private playable link.
+- [x] **5. Interface.** Home, Get ready, Trading, Results, Upgrades, Match result, Looks.
+- [x] **6. Ship.** Installable offline build, browser test of a full match at phone and tablet sizes, CI, private playable link.

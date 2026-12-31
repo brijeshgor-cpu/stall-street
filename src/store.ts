@@ -26,7 +26,7 @@ export function parse(text: string | null): Save {
     if (d.speed === 2) s.speed = 2;
     if (num(d.played)) s.played = d.played; if (num(d.won)) s.won = d.won; if (num(d.best)) s.best = d.best;
     if (Array.isArray(d.beaten)) s.beaten = d.beaten.filter((x: unknown) => typeof x === 'string' && x in PERSONAS);
-    if (goodMatch(d.match)) { s.match = d.match; s.match.you.next = fit(s.match.you, s.match.you.next); }
+    if (goodMatch(d.match)) { const m: Match = d.match; m.you.next = fit(m.you, m.you.next); s.match = m; }
   } catch { /* damaged save: start fresh */ }
   return s;
 }
