@@ -30,6 +30,10 @@ export interface Forecast { sky: Sky; temp: Temp; degrees: number; low: number; 
 
 export interface StallInput { decision: Decision; upgrades: UpgradeId[]; reputation: number; /** Cups promised before opening. */ presold?: number; helper?: boolean; shop?: Shop | null }
 
+/** A quick choice part-way through trading. `act` is the bold option; otherwise the day carries on as planned. */
+export type MomentId = 'queue' | 'scarce' | 'slow' | 'undercut';
+export interface Moment { id: MomentId; /** Trading minute it came up. */ at: number; act: boolean; left: number; waiting: number; /** Lemonade price before and after acting. */ from: number; to: number; /** Who cut their price, for `undercut`. */ by?: number }
+
 export type LostWhy = 'queue' | 'soldout' | 'price';
 export interface Person {
   id: number;
@@ -55,7 +59,7 @@ export interface StallDay {
   comments: Partial<Record<Comment, number>>;
   longestQueue: number;
   /** Money from customers, cake included. */
-  takings: number; cakes: number; noTable: number;
+  takings: number; cakes: number; noTable: number; moment?: Moment;
   by: Partial<Record<DrinkId, { made: number; sold: number; comments: Partial<Record<Comment, number>> }>>;
 }
 export interface DayResult { people: Person[]; stalls: StallDay[]; passers: number }

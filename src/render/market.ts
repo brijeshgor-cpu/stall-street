@@ -64,11 +64,11 @@ export class Market {
   setView(v: View) { this.view = v; }
   resize(w: number, h: number) { this.size = { w, h }; this.ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, [2, 1.5, 1, 1][this.level])); this.ren.setSize(w, h, false); }
 
-  /** Get ready to play a day. Call frame() with the trading minute after this. */
+  /** Get ready to play a day, or change what's still to come. Call frame() with the trading minute after this. */
   begin(day: DayResult) {
-    this.clear(); this.day = day; this.strollers.forEach(s => (s.f.g.visible = false)); const lead = (this.edge + 4) / WALK;
+    const shown = new Set(this.actors.filter(a => a.f).map(a => a.p.id)); this.clear(); this.day = day; this.strollers.forEach(s => (s.f.g.visible = false)); const lead = (this.edge + 4) / WALK;
     // Everyone who buys, queues or turns away is shown. Of those who just walk past, every third one is, to keep the path readable.
-    this.actors = day.people.filter(p => p.stall !== null || (p.lost && p.lost.stall === 0) || p.id % 3 === 0).map(p => {
+    this.actors = day.people.filter(p => p.stall !== null || (p.lost && p.lost.stall === 0) || p.id % 3 === 0 || shown.has(p.id)).map(p => {
       const focus = p.stall ?? (p.lost ? p.lost.stall : null), look = p.stall === null && p.lost && p.lost.why !== 'price', end = p.stall !== null ? p.leaves ?? p.served! : p.at + (look ? 7 : 0);
       return { p, f: null, from: (p.joined ?? p.at) - lead, to: end + lead, lane: 0.55 + ((p.id * 7) % 11) * 0.29, focus, pause: look ? 7 : 0, done: false };
     });

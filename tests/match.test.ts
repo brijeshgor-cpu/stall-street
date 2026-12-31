@@ -34,7 +34,7 @@ describe('money', () => {
         expect(t.log).toHaveLength(8);
         expect(total(t)).toBe(t.cash - CONFIG.startCash);
         for (const { ledger: l, result: r, decision: d } of t.log) {
-          expect(l.revenue).toBe(r.sold * d.price + l.extra); expect(l.costs).toBe(l.supplies + l.rent + l.promotion + l.offer + l.upgrades);
+          expect(l.revenue).toBe(r.takings + l.extra); if (!r.moment?.act) expect(r.takings).toBe(r.sold * d.price); expect(l.costs).toBe(l.supplies + l.rent + l.promotion + l.offer + l.upgrades);
           expect(l.profit).toBe(l.revenue - l.costs); for (const v of Object.values(l)) if (typeof v === 'number') expect(Number.isInteger(v)).toBe(true);
         }
       }

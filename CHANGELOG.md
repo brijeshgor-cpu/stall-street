@@ -2,6 +2,13 @@
 
 Written by `npm run release` from `src/versions.json`.
 
+## 0.9: Lunchtime moments (2026-12-31)
+
+- Some days pause for one quick choice, such as raising your price when cups run low
+- The results show what the other choice would have earned
+- Rivals can change their price at lunchtime too
+- A tidier menu, with market sounds behind it
+
 ## 0.8: Sound (2026-12-31)
 
 - Coins, crowds, weather and a jingle for how your day went

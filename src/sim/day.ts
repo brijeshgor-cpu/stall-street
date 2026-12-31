@@ -1,7 +1,7 @@
-import { CONFIG as C, CROWDS, SPECIALS, specialBonus } from './config';
+import { CONFIG as C, CROWDS, MOMENT as M, SPECIALS, specialBonus } from './config';
 import { DECOR, DRINKS, PLACES, SHOP, type Place } from './places';
 import { gumbel, normal, rngFor } from './rng';
-import type { Comment, CrowdId, DayResult, DrinkId, Forecast, LostWhy, Person, Recipe, SpecialId, StallDay, StallInput, UpgradeId } from './types';
+import type { Comment, CrowdId, DayResult, DrinkId, Forecast, LostWhy, MomentId, Person, Recipe, SpecialId, StallDay, StallInput, UpgradeId } from './types';
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const has = (s: StallInput, u: UpgradeId) => s.upgrades.includes(u);
@@ -15,7 +15,7 @@ export function quality(r: Recipe, temp: Forecast['temp'], juicer: boolean, p: P
 }
 export const maxCupsFor = (upgrades: UpgradeId[], shop = false) => { const big = upgrades.includes('cooler'); return shop ? (big ? SHOP.cupsCooler : SHOP.cups) : big ? C.cups.cooler : C.baseCups; };
 
-export function simulateDay(a: { seed: number; day: number; forecast: Forecast; stalls: StallInput[]; place?: Place }): DayResult {
+export function simulateDay(a: { seed: number; day: number; forecast: Forecast; stalls: StallInput[]; place?: Place; /** Asked when a stall has a moment: true to act. Left out, nobody has any. */ choose?: (stall: number, id: MomentId) => boolean; /** Which stalls may have one today. A rival's price cut can always prompt one. */ may?: boolean[] }): DayResult {
   const { forecast: f, stalls, place = PLACES.park } = a, r = rngFor(a.seed, a.day, 'crowd'), who = rngFor(a.seed, a.day, 'kinds'), cafe = rngFor(a.seed, a.day, 'cafe'), ch = C.choice;
   const passers = Math.round(f.low + r() * (f.high - f.low));
 
@@ -35,13 +35,26 @@ export function simulateDay(a: { seed: number; day: number; forecast: Forecast; 
     return {
       s, shop, items, sat: [] as number[], queue: [] as number[], lanes: Array(1 + (shop ? 1 : 0) + (has(s, 'staff') ? 1 : 0) + (s.helper ? 1 : 0)).fill(0) as number[], seats: Array(shop ? shop.tables * 2 : 0).fill(0) as number[],
       serve: C.service.minutes * (has(s, 'dispenser') ? C.service.dispenser : 1) * (shop?.staff.includes('priya') ? 0.5 : 1), max: has(s, 'stall') ? C.service.queueMaxLarge : C.service.queueMax,
+      mood: 0,
       notice: clamp(ch.notice + (has(s, 'signage') ? ch.noticeSign : 0) + (d.promote ? ch.noticePromo : 0) + ch.noticeRep * (s.reputation - 0.5), 0.05, 0.97),
       d: { made, sold: 0, presold: s.presold ?? 0, unsold: 0, lostQueue: 0, lostSoldOut: 0, lostPrice: 0, soldOutAt: null, satisfaction: 0, reputation: s.reputation, comments: {}, longestQueue: 0, takings: 0, cakes: 0, noTable: 0,
         by: Object.fromEntries(items.map(i => [i.id, { made: i.cups, sold: 0, comments: {} }])) } as StallDay,
     };
   });
 
+  // Moments are judged only on what has happened so far, so a choice can never change the past.
+  const moments = (at: number) => { for (let k = S.length - 1; k >= 0; k--) {
+    const x = S[k], left = x.items.reduce((n, i) => n + i.left, 0); if (x.d.moment || at < M.from || at > M.until || left <= 0) continue;
+    const waiting = x.queue.filter(t => t > at).length, by = S.findIndex((o, j) => j !== k && o.d.moment?.act && o.d.moment.to < o.d.moment.from && o.d.moment.to < x.items[0].price * 0.95);
+    const id: MomentId | null = by >= 0 ? 'undercut' : !a.may?.[k] ? null : waiting >= x.max * M.queue && left * x.serve / x.lanes.length >= (C.dayMinutes - at) * M.queueLeft ? 'queue' : at < M.until - 15 && left >= 2 && left <= x.d.made * M.scarce ? 'scarce' : at >= M.slowAt && left >= 8 && x.d.sold < x.d.made * (at / C.dayMinutes) * (k ? M.rivalSlow : M.slow) ? 'slow' : null;
+    if (!id) continue;
+    const act = a.choose!(k, id), round = (p: number) => Math.min(C.priceMax, Math.max(C.priceMin, Math.round(p / 5) * 5)), from = x.items[0].price, rate = id === 'scarce' ? M.raise : id === 'slow' ? M.cut : id === 'undercut' ? S[by].items[0].price / from : 1, to = round(from * rate);
+    x.d.moment = { id, at, act, left, waiting, from, to, ...(id === 'undercut' && { by }) }; if (!act) continue;
+    if (rate !== 1) for (const i of x.items) i.price = round(i.price * rate); if (id === 'queue') { x.serve *= M.rushServe; x.mood = -M.rushMood; } if (id === 'scarce') x.mood = -M.raiseMood;
+  } };
+
   const people: Person[] = crowd.map((c, i) => {
+    if (a.choose) moments(c.at);
     const p: Person = { id: i, kind: c.kind, at: c.at, dir: c.dir, stall: null };
     const opts = S.map((x, k) => {
       x.queue = x.queue.filter(t => t > c.at);
@@ -68,7 +81,7 @@ export function simulateDay(a: { seed: number; day: number; forecast: Forecast; 
       x.d.longestQueue = Math.max(x.d.longestQueue, x.queue.length);
       if (x.items.every(q => q.left <= 0)) x.d.soldOutAt = end;
       const z = C.satisfaction, price = pick.it.price / pick.fair, w = Math.min(1, o.wait / o.patience), tom = x.shop?.staff.includes('tom') ? 0.08 : 0, crowded = x.shop && c.sits && o.seat < 0;
-      const sat = clamp(z.base + z.quality * (pick.Q.q - ch.qualityMid) - z.price * (price - z.priceMid) - z.wait * w * w + tom - (crowded ? 0.05 : 0));
+      const sat = clamp(z.base + z.quality * (pick.Q.q - ch.qualityMid) - z.price * (price - z.priceMid) - z.wait * w * w + tom + x.mood - (crowded ? 0.05 : 0));
       const comment = remark(sat, pick.Q, price, w), cake = !!x.shop?.staff.includes('lena') && c.cake, paid = pick.it.price + (cake ? SHOP.cake : 0) + (o.seat >= 0 ? SHOP.sitIn : 0);
       Object.assign(p, { stall: o.k, joined: c.at, served: end, satisfaction: sat, comment, drink: pick.it.id, paid });
       if (crowded) x.d.noTable++;

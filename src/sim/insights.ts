@@ -32,9 +32,18 @@ export function feedback(t: Trader): { text: string; n: number }[] {
   return all.filter(a => a.n >= 2).sort((a, b) => b.n - a.n).slice(0, 3);
 }
 
+/** How your lunchtime choice turned out, against what the other one would have earned. */
+export function hindsight(t: Trader): Insight | null {
+  const { swing, result: { moment: m } } = t.log.at(-1)!; if (!m || swing === undefined) return null;
+  const [did, other] = { queue: ['serving faster', 'keeping your pace'], scarce: ['raising the price', 'leaving the price alone'], slow: ['dropping the price', 'holding your price'], undercut: ['matching their price', 'holding your price'] }[m.id], [mine, not] = m.act ? [did, other] : [other, did];
+  return { title: swing >= 20 ? 'Good call' : swing <= -20 ? 'That call cost you' : 'It made little difference', text: `${cap(mine)} earned ${Math.abs(swing) < 20 ? 'about the same as' : `${pounds(Math.abs(swing))} ${swing > 0 ? 'more' : 'less'} than`} ${not} would have.${m.act && m.id === 'queue' ? ' Rushing left people a little less happy.' : ''}` };
+}
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 /** A rival's slip, or what they picked up from you. Only said when it made a difference. */
 export function gossip(t: Trader): string {
-  const { decision: d, result: r } = t.log.at(-1)!, waste = r.unsold > r.made * 0.25, out = r.soldOutAt !== null;
+  const { decision: d, result: r } = t.log.at(-1)!, waste = r.unsold > r.made * 0.25, out = r.soldOutAt !== null, m = r.moment;
+  if (m?.act && m.to !== m.from) return `They ${m.to < m.from ? 'cut' : 'raised'} their price to ${pounds(m.to)} at ${clock(m.at)}.`;
   switch (d.note) {
     case 'toomany': return waste ? `They made far too many and threw away ${r.unsold}.` : '';
     case 'toofew': return out ? `They made too few and ran out by ${clock(r.soldOutAt!)}.` : '';
@@ -61,7 +70,7 @@ export function insights(t: Trader, rival?: Trader): Insight[] {
   const add = (w: number, title: string, text: string) => out.push({ w, title, text });
   if (r.lostSoldOut > 2) add(r.lostSoldOut * margin, `You ran out at ${clock(r.soldOutAt ?? 0)}`, `${r.lostSoldOut} more people wanted a cup. Make more, or charge a little more, on a day like this.`);
   if (r.lostQueue > 2) add(r.lostQueue * margin, 'The queue cost you sales', `${r.lostQueue} people gave up on the wait. ${t.upgrades.includes('dispenser') ? t.shop && !t.shop.staff.includes('priya') ? 'Priya would serve them faster.' : 'A higher price would shorten the queue and earn more a cup.' : 'A dispenser would serve them faster.'}`);
-  if (r.lostPrice > Math.max(4, r.sold * 0.25)) add(r.lostPrice * margin * 0.6, `${pounds(d.price)} put people off`, `${r.lostPrice} people would have bought at a lower price.${o && o.decision.price < d.price ? ` ${name} charged ${pounds(o.decision.price)}.` : ''}`);
+  if (r.lostPrice > Math.max(4, r.sold * 0.25)) add(r.lostPrice * margin * 0.6, `${pounds(r.moment?.act ? Math.max(d.price, r.moment.to) : d.price)} put people off`, `${r.lostPrice} people would have bought at a lower price.${o && o.decision.price < d.price ? ` ${name} charged ${pounds(o.decision.price)}.` : ''}`);
   const waste = r.unsold - (t.shop || t.upgrades.includes('fridge') ? t.kept : 0);
   if (waste > Math.max(4, r.made * 0.2)) add(waste * unit * 1.5, `You threw away ${waste} cups`, `That’s ${pounds(Math.round(waste * unit))} of supplies. Make fewer when the crowd is small or it’s cold.`);
   if (t.shop) {

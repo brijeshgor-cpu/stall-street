@@ -36,7 +36,7 @@ it("rivals never react to today's choices or anything they couldn't see", () => 
 
 it('what the results say about a rival is true', () => {
   const said = new Set<string>();
-  for (let s = 0; s < 120; s++) { let m = newMatch(s, undefined, SPECIAL_IDS, s % 6); while (m.phase !== 'over') { m = playDay(m, BOTS.casual.choose(m)).match; const t = m.rivals[0], d = t.log.at(-1)!, g = gossip(t); if (g) { said.add(d.decision.note!); if (d.decision.note === 'toofew') expect(d.result.soldOutAt).not.toBeNull(); if (d.decision.note === 'toomany') expect(d.result.unsold).toBeGreaterThan(5); if (d.decision.note === 'copied') expect(d.decision.special).toBe(m.you.log.at(-2)!.decision.special); expect(g).not.toMatch(/undefined|null|NaN/); } m = nextDay(m); } }
+  for (let s = 0; s < 120; s++) { let m = newMatch(s, undefined, SPECIAL_IDS, s % 6); while (m.phase !== 'over') { m = playDay(m, BOTS.casual.choose(m)).match; const t = m.rivals[0], d = t.log.at(-1)!, g = gossip(t), o = d.result.moment; if (g && !(o?.act && o.to !== o.from)) { said.add(d.decision.note!); if (d.decision.note === 'toofew') expect(d.result.soldOutAt).not.toBeNull(); if (d.decision.note === 'toomany') expect(d.result.unsold).toBeGreaterThan(5); if (d.decision.note === 'copied') expect(d.decision.special).toBe(m.you.log.at(-2)!.decision.special); expect(g).not.toMatch(/undefined|null|NaN/); } m = nextDay(m); } }
   expect(said.size).toBeGreaterThanOrEqual(6);
 });
 

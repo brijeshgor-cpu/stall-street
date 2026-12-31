@@ -104,6 +104,9 @@ export const RIVAL_HUMAN = { mistake: 0.24, better: 0.08, react: 0.45, keen: 0.3
 /** What a really well-run stall does on each kind of day. Sharper rivals lean towards it. Prices are multiples of the usual fair price. */
 export const RIVAL_GOOD = { lemons: { cold: 3, mild: 5, hot: 5 }, ice: { cold: 1, mild: 3, hot: 4 }, price: { cold: 0.85, mild: 1.18, hot: 1.62 }, share: { cold: 0.23, mild: 0.27, hot: 0.24 } } as Record<'lemons' | 'ice' | 'price' | 'share', Record<Temp, number>>;
 
+/** Lunchtime moments: how often, when, and what the bold option does. */
+export const MOMENT = { chance: 0.6, firstDay: 2, from: 30, until: 135, queue: 0.6, scarce: 0.34, slowAt: 75, slow: 0.6, rushServe: 0.6, rushMood: 0.12, queueLeft: 0.65, rivalSlow: 0.85, raise: 1.25, raiseMood: 0.05, cut: 0.8, rivalActs: 0.6 };
+
 export interface Persona { id: PersonaId; name: string; style: string; recipe: PresetId; price: number; stock: number; promo: number; reserve: number; wants: UpgradeId[]; undercut: number; learn: number; ice: Record<Temp, number> }
 /** price and stock multiply the rival's own estimate of a fair price and of demand. */
 export const PERSONAS: Record<PersonaId, Persona> = {

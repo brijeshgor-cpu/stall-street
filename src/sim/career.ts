@@ -48,8 +48,8 @@ export function move(c: Career, specials: SpecialId[], shop?: { name: string; co
   }
   you.next = fit(you, { ...you.next, accept: false }, null, n.match.specials, placeOf(n.match)); return n;
 }
-export function careerDay(c: Career, yours: Decision): { career: Career; result: DayResult; fresh: StarId[] } {
-  const { match, result } = playDay(c.match, yours), n: Career = { ...structuredClone({ ...c, match: null }), match }, d = match.you.log.at(-1)!, p = d.ledger.profit;
+export function careerDay(c: Career, yours: Decision, act?: boolean): { career: Career; result: DayResult; fresh: StarId[] } {
+  const { match, result } = playDay(c.match, yours, act), n: Career = { ...structuredClone({ ...c, match: null }), match }, d = match.you.log.at(-1)!, p = d.ledger.profit;
   n.made += p; n.allMade += p; n.days++; match.rivals.forEach(r => { if (p > r.log.at(-1)!.ledger.profit) n.beaten[r.persona!] = (n.beaten[r.persona!] ?? 0) + 1; });
   const got: Record<StarId, boolean> = { menu: Object.values(d.result.by).filter(b => b!.sold > 0).length >= 3, busy: d.result.sold >= 130, happy: d.result.sold >= 30 && d.result.satisfaction >= 0.9, profit: p >= 20000, earned: n.made >= 250000 };
   const fresh = match.you.shop ? (Object.keys(STARS) as StarId[]).filter(s => got[s] && !c.stars.includes(s)) : []; n.stars = [...c.stars, ...fresh];

@@ -1,5 +1,5 @@
 /** Every sound is made here from tones and noise, so there is nothing to download. Nothing in the game depends on hearing them. */
-export type Cue = 'tap' | 'up' | 'down' | 'coin' | 'open' | 'soldout' | 'good' | 'bad' | 'buy' | 'star' | 'win' | 'lose';
+export type Cue = 'tap' | 'up' | 'down' | 'coin' | 'open' | 'soldout' | 'good' | 'bad' | 'buy' | 'star' | 'win' | 'lose' | 'ask' | 'hello';
 export interface Air { rain: boolean; hot: boolean; birds: boolean }
 
 const NOTE = (n: number) => 440 * 2 ** ((n - 69) / 12);
@@ -30,6 +30,8 @@ export function cue(c: BaseAudioContext, out: AudioNode, name: Cue, at: number, 
     case 'buy': run(c, out, at, [79, 84, 91], 0.06, 0.3, 0.13, 0.3); break;
     case 'star': run(c, out, at, [79, 83, 86, 91, 95], 0.07, 0.4, 0.12, 0.25); break;
     case 'win': run(c, out, at, [67, 67, 72, 76, 72, 79], 0.13, 0.36, 0.15, 0.1); for (const n of [60, 64, 67]) note(c, out, at + 0.65, n, 1.1, 0.07); break;
+    case 'ask': run(c, out, at, [76, 81], 0.12, 0.35, 0.16, 0.2); break;
+    case 'hello': run(c, out, at, [67, 72, 76, 74, 79], 0.14, 0.45, 0.12, 0.2); break;
     case 'lose': run(c, out, at, [67, 65, 62, 60], 0.19, 0.42, 0.13); break;
   }
 }
@@ -53,14 +55,14 @@ export function ambience(c: BaseAudioContext, out: AudioNode, air: Air) {
 }
 
 export class Sound {
-  private c: AudioContext | null = null; private out!: GainNode; private air: ReturnType<typeof ambience> | null = null; private count = 0; private lastCoin = 0; private bird = 0;
+  private c: AudioContext | null = null; private out!: GainNode; private air: ReturnType<typeof ambience> | null = null; private count = 0; private lastCoin = 0; private bird = 0; private want: Air | null = null; private key = '';
   /** What has played, for automated tests. */ log: Cue[] = [];
-  constructor(private on: boolean) { document.addEventListener('visibilitychange', () => { if (document.hidden) void this.c?.suspend().catch(() => {}); else if (this.on) this.wake(); }); }
+  constructor(private on: boolean) { for (const e of ['click', 'touchend']) document.addEventListener(e, () => this.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.c?.suspend().catch(() => {}); else if (this.on) this.wake(); }); }
   /** Browsers only allow sound after a tap, so this is called from one. Phones can also pause it, for a call say. */
   wake() {
     if (!this.on) return;
     try {
-      if (!this.c) { this.c = new AudioContext(); const lim = this.c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; this.out = this.c.createGain(); this.out.connect(lim).connect(this.c.destination); }
+      if (!this.c) { this.c = new AudioContext(); const lim = this.c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; this.out = this.c.createGain(); this.out.connect(lim).connect(this.c.destination); this.play('hello'); if (this.want) this.start(); }
       if (this.c.state !== 'running') void this.c.resume().catch(() => {});
     } catch { this.on = false; /* no audio here: play on in silence */ }
   }
@@ -68,8 +70,9 @@ export class Sound {
   play(name: Cue) { if (!this.on || !this.c) return; cue(this.c, this.out, name, this.c.currentTime + 0.01, this.count++); this.log.push(name); if (this.log.length > 200) this.log.shift(); }
   /** Busy days sell several cups a second, so coins never pile up. */
   coin() { const c = this.c; if (!c || c.state !== 'running' || c.currentTime - this.lastCoin < 0.09) return; this.lastCoin = c.currentTime; this.play('coin'); }
-  begin(air: Air) { this.end(); if (this.c) { this.air = ambience(this.c, this.out, air); this.bird = this.c.currentTime + 1; } }
+  /** The background for this screen. It waits for the first tap, and carries on if nothing has changed. */
+  scene(air: Air) { const k = JSON.stringify(air); if (k === this.key) return; this.key = k; this.want = air; this.start(); }
+  private start() { if (!this.c || !this.want) return; this.air?.stop(); this.air = ambience(this.c, this.out, this.want); this.bird = this.c.currentTime + 1; }
   crowd(people: number) { if (!this.air || !this.c) return; this.air.crowd(people); if (this.c.currentTime > this.bird) { this.air.chirp(); this.bird = this.c.currentTime + 2 + Math.random() * 4; } }
-  end() { this.air?.stop(); this.air = null; }
   get playing() { return !!this.air; }
 }

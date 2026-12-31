@@ -1,12 +1,12 @@
 import { chooseUpgrade, decide, type RivalView } from './ai';
-import { CONFIG as C, FORM, PERSONAS, PRESETS, SPECIALS, cupCost, upgradeInfo } from './config';
+import { CONFIG as C, FORM, MOMENT, PERSONAS, PRESETS, SPECIALS, cupCost, upgradeInfo } from './config';
 import { maxCupsFor, simulateDay } from './day';
 import { DRINKS, FIRST_MENU, NEW_FIZZ, PLACES, type Place } from './places';
 import { rngFor } from './rng';
 import type { DayResult, Decision, DrinkId, Forecast, Ledger, MenuItem, Offer, PersonaId, PlaceId, Shop, SpecialId, StallDay, UpgradeId } from './types';
 import { forecast, offerFor } from './weather';
 
-export interface DayLog { day: number; forecast: Forecast; decision: Decision; result: StallDay; ledger: Ledger; offer: Offer | null }
+export interface DayLog { day: number; forecast: Forecast; decision: Decision; result: StallDay; /** Pence your lunchtime choice earned compared with the other option. */ swing?: number; ledger: Ledger; offer: Offer | null }
 export interface Trader {
   persona: PersonaId | null; cash: number; reputation: number; upgrades: UpgradeId[];
   /** Upgrades bought since the last trading day, charged to the next day's books. */
@@ -91,8 +91,12 @@ function viewFor(m: Match, i: number, f: Forecast): RivalView {
     seen: others.flatMap(o => { const l = o.log.at(-1); return l ? [{ price: l.decision.price, special: l.decision.special ?? null, soldOut: l.result.soldOutAt !== null }] : []; }) };
 }
 
+/** Play today. `act` is your answer to a lunchtime moment; left out, the day runs as planned. */
+export function playDay(m: Match, yours: Decision, act?: boolean): { match: Match; result: DayResult } {
+  const out = trade(m, yours, !!act); if (act !== undefined && out.result.stalls[0].moment) { const d = out.match.you.log.at(-1)!; d.swing = d.ledger.profit - trade(m, yours, !act).match.you.log.at(-1)!.ledger.profit; } return out;
+}
 /** Rivals choose first, from public information only. Then everyone trades with the same crowd. */
-export function playDay(m: Match, yours: Decision): { match: Match; result: DayResult } {
+function trade(m: Match, yours: Decision, act: boolean): { match: Match; result: DayResult } {
   if (m.phase !== 'prep') throw new Error('This day has already been traded');
   const n = structuredClone(m), p0 = placeOf(m), f = todayForecast(m), offer = todayOffer(m);
   const plans = n.rivals.map((t, i) => {
@@ -102,7 +106,8 @@ export function playDay(m: Match, yours: Decision): { match: Match; result: DayR
     return fit(t, decide(p, { ...viewFor(m, i, f), cash: t.cash, upgrades: t.upgrades }, rngFor(m.seed, m.day, 'rival', i)), offer, m.specials, p0);
   });
   const all = [n.you, ...n.rivals], decisions = [fit(n.you, yours, offer, m.specials, p0), ...plans];
-  const result = simulateDay({ seed: m.seed, day: m.day, forecast: f, place: p0, stalls: all.map((t, i) => ({ decision: decisions[i], upgrades: t.upgrades, reputation: t.reputation, presold: decisions[i].accept ? offer!.cups : 0, helper: !!decisions[i].accept && offer!.id === 'helper', shop: t.shop })) });
+  const result = simulateDay({ seed: m.seed, day: m.day, forecast: f, place: p0, may: all.map((_, i) => m.day >= MOMENT.firstDay && rngFor(m.seed, m.day, 'moment', i)() < MOMENT.chance),
+    choose: (k, id) => k === 0 ? act : rngFor(m.seed, m.day, 'nerve', k, id)() < MOMENT.rivalActs, stalls: all.map((t, i) => ({ decision: decisions[i], upgrades: t.upgrades, reputation: t.reputation, presold: decisions[i].accept ? offer!.cups : 0, helper: !!decisions[i].accept && offer!.id === 'helper', shop: t.shop })) });
   all.forEach((t, i) => {
     const d = decisions[i], r = result.stalls[i], c = costs(t, d, offer, p0), took = d.accept ? offer! : null;
     const extra = took ? took.cups * took.price + (took.prize && r.sold && r.satisfaction >= took.target ? took.prize : 0) : 0, revenue = r.takings + extra;

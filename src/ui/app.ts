@@ -7,10 +7,11 @@ import { DRINKS, PLACES, SHOP_COLORS, STAFF } from '../sim/places';
 import { help } from './help';
 import { news, VERSION } from './news';
 import { Sound } from './sound';
+import { momentCard } from './moment';
 import { found, goalBars, journey, progress, starRow, upgradeList } from './career';
-import { gossip, clock, feedback, insights, pounds, tasting } from '../sim/insights';
+import { gossip, hindsight, clock, feedback, insights, pounds, tasting } from '../sim/insights';
 import { buyUpgrade, canAccept, canBuy, canPromote, costs, fit, isHelped, itemCost, maxCups, newMatch, nextDay, placeOf, playDay, todayForecast, todayOffer, total, unitCost, type Match } from '../sim/match';
-import type { DayResult, Decision, DrinkId, Forecast, MenuItem, Offer, PersonaId, PresetId, Recipe, SpecialId, UpgradeId } from '../sim/types';
+import type { DayResult, Decision, DrinkId, Forecast, MenuItem, Offer, PersonaId, PresetId, Moment, Recipe, SpecialId, UpgradeId } from '../sim/types';
 import { load, save, unlocked, type Save } from '../store';
 import { homeIcon, lockIcon, soundIcon, specialIcon, starIcon, upgradeIcon, weatherIcon } from './icons';
 
@@ -29,7 +30,7 @@ const sign = (p: number) => `<span class="${p < 0 ? 'neg' : ''}">${pounds(p)}</s
 
 export class App {
   private s: Save = load(); readonly sound = new Sound(this.s.sound); private market: Market | null = null; private screen: Screen = 'home'; private arm: string | null = null; private tab: DrinkId = 'lemonade'; private stars: StarId[] = []; private shopName = 'The Lemon Corner'; private shopColor = SHOP_COLORS[0]; private peek: SpecialId | null = null;
-  private play: { result: DayResult; t: number; end: number; start: number; sold: number; early: number; made: number; taken: number; queue: { at: number; paid: number }[] } | null = null; private last = 0; private hold = 0;
+  private play: { result: DayResult; t: number; end: number; start: number; sold: number; early: number; made: number; ask: Moment | null; asking: boolean; turns: number[]; taken: number; queue: { at: number; paid: number }[] } | null = null; private before: Save | null = null; private last = 0; private hold = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
@@ -51,27 +52,39 @@ export class App {
   // ---- time
   private tick = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; const p = this.play; let step = 0;
-    if (p) { step = dt * RATE * this.s.speed; p.t += step; while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); this.sound.coin(); if (p.sold + p.early === p.made) this.sound.play('soldout'); } this.hud(); const near = p.result.people.filter(x => x.at <= p.t && p.t < (x.served ?? x.at) + 6).length; this.sound.crowd(near); }
+    if (p?.ask && !p.asking && p.t >= p.ask.at - 0.2) this.ask();
+    if (p && !p.asking) { step = dt * RATE * this.s.speed; p.t += step; while (p.turns.length && p.turns[0] <= p.t) { p.turns.shift(); this.dress(); } while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); this.sound.coin(); if (p.sold + p.early === p.made) this.sound.play('soldout'); } this.hud(); const near = p.result.people.filter(x => x.at <= p.t && p.t < (x.served ?? x.at) + 6).length; this.sound.crowd(near); }
+    else if (!p) this.sound.crowd(8);
     try { this.market?.frame(dt, p ? p.t : null, step); } catch (e) { console.warn('3D view stopped; playing on without it.', e); this.market = null; }
     if (p && p.t >= p.end) this.finish(); requestAnimationFrame(this.tick);
   };
-  private open() {
+  /** Trading waits here for a choice. Skip carries on as planned. */
+  private ask() { const p = this.play!; p.asking = true; p.t = p.ask!.at - 0.2; this.sound.play('ask'); this.ui.querySelector('.scr .sp')?.insertAdjacentHTML('afterend', momentCard(this.m, p.ask!)); this.ui.querySelector<HTMLElement>('#ask')?.focus({ preventScroll: true }); }
+  /** Replay today with the choice made. Everything up to now comes out exactly the same. */
+  private answer(act: boolean) { const p = this.play; if (!p?.asking || !this.before) return; const { speed, sound } = this.s; this.s = { ...structuredClone(this.before), speed, sound }; this.ui.querySelector('.ask')?.remove(); this.open(act); }
+  private open(act?: boolean) {
+    const was = act === undefined ? null : this.play; if (!was) this.before = structuredClone(this.s);
     const c = this.career; let match: Match, result: DayResult;
-    if (c) { const r = careerDay(c, this.m.you.next); this.s.career = r.career; this.stars = r.fresh; match = r.career.match; result = r.result; } else ({ match, result } = playDay(this.m, this.m.you.next));
+    if (c) { const r = careerDay(c, this.m.you.next, act); this.s.career = r.career; this.stars = r.fresh; match = r.career.match; result = r.result; } else ({ match, result } = playDay(this.m, this.m.you.next, act));
     if (match.phase === 'over') { const a = total(match.you), b = total(match.rivals[0]), s = this.s; s.played++; if (a > b) { s.won++; const id = match.rivals[0].persona!; if (!s.beaten.includes(id)) s.beaten.push(id); } s.best = Math.max(s.best ?? -1e9, a); if (a !== b) s.form = nextForm(s.form, a > b); }
     this.m = match; // saved now, so a reload lands on the results and the day can't be replayed
     this.dress(); this.market?.begin(result); const [start, end] = [-16, Math.max(182, ...result.people.map(x => x.served ?? 0)) + 9];
-    this.play = { result, t: start, start, end, sold: 0, taken: 0, made: this.m.you.log.at(-1)!.result.made, early: this.m.you.log.at(-1)!.result.presold, queue: result.people.filter(x => x.stall === 0).map(x => ({ at: x.served!, paid: x.paid! })).sort((a, b) => a.at - b.at) }; this.go('trade'); const o = this.m.you.log.at(-1)!, f = o.forecast; this.sound.play('open'); this.sound.begin({ rain: f.sky === 'rainy', hot: f.temp === 'hot', birds: f.sky !== 'rainy' && (this.m.place === 'park' || this.m.place === 'street') }); if (o.result.presold) this.market?.sale(o.ledger.extra);
+    const mo = result.stalls[0].moment ?? null;
+    this.play = { result, ask: act === undefined ? mo : null, asking: false, turns: result.stalls.flatMap(x => (x.moment?.act ? [x.moment.at] : [])).sort((a, b) => a - b), t: start, start, end, sold: 0, taken: 0, made: this.m.you.log.at(-1)!.result.made, early: this.m.you.log.at(-1)!.result.presold, queue: result.people.filter(x => x.stall === 0).map(x => ({ at: x.served!, paid: x.paid! })).sort((a, b) => a.at - b.at) }; if (was) { const p = this.play; p.t = was.t; p.sold = p.queue.filter(x => x.at <= p.t).length; p.taken = p.queue.slice(0, p.sold).reduce((n, x) => n + x.paid, 0); p.turns = p.turns.filter(x => x > p.t); this.dress(); this.ui.querySelector<HTMLElement>('[data-h]')?.focus({ preventScroll: true }); return; }
+    this.go('trade'); const o = this.m.you.log.at(-1)!; this.sound.play('open'); if (o.result.presold) this.market?.sale(o.ledger.extra);
   }
-  private finish() { this.play = null; this.market?.clear(); this.sound.end(); this.go('results'); this.sound.play(this.stars.length ? 'star' : this.m.you.log.at(-1)!.ledger.profit > 0 ? 'good' : 'bad'); }
+  private finish() { this.play = null; this.market?.clear(); this.go('results'); this.sound.play(this.stars.length ? 'star' : this.m.you.log.at(-1)!.ledger.profit > 0 ? 'good' : 'bad'); }
 
   // ---- the scene
+  /** What a stall's board says right now. Prices can change at lunchtime. */
+  private board(t: Match['you']) { const d = t.log.at(-1); if (!d) return null; const o = d.result.moment; return o?.act && (!this.play || this.play.t >= o.at) ? o.to : d.decision.price; }
   private dress() {
+    const now = this.now, sky = now && todayForecast(now); this.sound.scene({ rain: sky?.sky === 'rainy', hot: sky?.temp === 'hot', birds: sky?.sky !== 'rainy' && (!now || now.place === 'park' || now.place === 'street') });
     if (!this.market) return; const mk = this.market, m = this.now, idle = this.s.mode === 'career' && !m; mk.setPlace(m?.place ?? (idle ? 'street' : 'park'));
     const helper = !!m && (m.phase === 'prep' ? !!m.you.next.accept && todayOffer(m)?.id === 'helper' : !!m.you.log.at(-1)!.decision.accept && m.you.log.at(-1)!.offer?.id === 'helper');
-    const you: StallView = { you: true, shop: m?.you.shop ?? null, color: m?.you.shop?.color ?? mk.youColor(), price: m ? (m.phase === 'prep' ? m.you.next.price : m.you.log.at(-1)!.decision.price) : 120, upgrades: m?.you.upgrades ?? [], keeper: 1, special: m ? (m.phase === 'prep' ? m.you.next : m.you.log.at(-1)!.decision).special : null, helper };
+    const you: StallView = { you: true, shop: m?.you.shop ?? null, color: m?.you.shop?.color ?? mk.youColor(), price: m ? (m.phase === 'prep' ? m.you.next.price : this.board(m.you)!) : 120, upgrades: m?.you.upgrades ?? [], keeper: 1, special: m ? (m.phase === 'prep' ? m.you.next : m.you.log.at(-1)!.decision).special : null, helper };
     const id: PersonaId = m?.rivals[0]?.persona ?? 'budget', ids = Object.keys(PERSONAS), them = m ? m.rivals.map(r => ({ id: r.persona!, r })) : idle ? [] : [{ id, r: null }];
-    mk.setStalls([you, ...them.map(({ id: k, r }): StallView => ({ you: false, shop: r?.shop ? { ...r.shop, name: PERSONAS[k].name } : null, color: mk.rivalColor(k), price: r?.log.at(-1)?.decision.price ?? 95, upgrades: r?.upgrades ?? [], keeper: 2 + ids.indexOf(k) * 2, special: r?.log.at(-1)?.decision.special }))]);
+    mk.setStalls([you, ...them.map(({ id: k, r }): StallView => ({ you: false, shop: r?.shop ? { ...r.shop, name: PERSONAS[k].name } : null, color: mk.rivalColor(k), price: (r && this.board(r)) ?? 95, upgrades: r?.upgrades ?? [], keeper: 2 + ids.indexOf(k) * 2, special: r?.log.at(-1)?.decision.special }))]);
     mk.setWeather(m ? todayForecast(m) : { sky: 'sunny', temp: 'mild', degrees: 20, low: 0, high: 0, crowd: 'mixed' });
     document.documentElement.style.setProperty('--them', mk.rivalColor(id));
   }
@@ -117,6 +130,8 @@ export class App {
       case 'open': this.open(); break;
       case 'speed': this.s.speed = d.v === '2' ? 2 : 1; save(this.s); this.ui.querySelectorAll('[data-do=speed]').forEach(x => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.v === d.v))); break;
       case 'skip': this.finish(); break;
+      case 'act': this.answer(true); break;
+      case 'keep': this.answer(false); break;
       case 'next': if (this.m.phase === 'over') { this.go('over'); this.sound.play(total(this.m.you) > total(this.m.rivals[0]) ? 'win' : 'lose'); } else if (this.career) { const c = this.s.career = careerNext(this.career); save(this.s); this.stars = []; this.go(canMove(c) ? 'journey' : 'prep'); } else { this.m = nextDay(this.m); this.go('prep'); } break;
     }
   }
@@ -133,9 +148,9 @@ export class App {
   private home() {
     const { match: m, played, won, best, career: c } = this.s, going = m && !(m.phase === 'over');
     const long = c ? `<button class="alt" data-do="resume" data-v="career">Continue your career<small>${c.match.you.shop ? '<span data-name></span>' : PLACES[c.match.place].name}, day ${c.match.day}</small></button>` : `<button class="alt" data-do="career">Career<small>From one small stall to your own shop</small></button>`;
-    return `${this.speaker()}<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel">
-      ${going ? `<button class="go" data-do="resume" data-v="quick">Continue Quick Market<small>Day ${m.day} of ${m.days} against ${PERSONAS[m.rivals[0].persona!].name}</small></button><button class="link" data-do="new">Start a new Quick Market</button>` : `<button class="go" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}${long}
-      ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>${this.nextUnlock()}` : ''}<div class="duo"><button class="link" data-do="help">How to play</button><button class="link" data-do="news">Version ${VERSION}</button></div></div>`;
+    return `${this.speaker()}<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel menu">
+      ${going ? `<button class="go" data-do="resume" data-v="quick">Continue Quick Market<small>Day ${m.day} of ${m.days} against ${PERSONAS[m.rivals[0].persona!].name}</small></button><button class="alt thin" data-do="new">Start a new Quick Market</button>` : `<button class="go" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}${long}
+      ${played ? `<div class="stat"><div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>${this.nextUnlock()}</div>` : ''}<div class="duo"><button class="alt thin" data-do="help">How to play</button><button class="alt thin" data-do="news">Version ${VERSION}</button></div></div>`;
   }
   private nextUnlock() { const have = unlocked(this.s), id = SPECIAL_IDS.find(x => !have.includes(x)); return id ? `<p class="sm">${SPECIALS[id].unlock} to unlock ${SPECIALS[id].name.toLowerCase()}${id === 'honey' ? `. ${this.s.beaten.length} of 3 so far` : ''}.</p>` : ''; }
   private prep() {
@@ -178,14 +193,14 @@ export class App {
   private trade() {
     const r = this.m.rivals[0]?.log.at(-1), many = this.m.rivals.length > 1;
     return `<h2 data-h tabindex="-1" style="position:absolute;opacity:0">Trading</h2><div class="hud"><div class="card"><span class="sm">Sold</span><b class="num" id="h-sold"></b></div><div class="card"><span class="sm">Left</span><b class="num" id="h-left"></b></div><div class="card"><span class="sm">Takings</span><b class="num" id="h-cash"></b></div></div><div class="sp"></div>
-      <div class="card" style="display:grid;gap:10px"><div class="row"><b class="num" id="h-time" style="font-size:20px"></b><span class="sm num">${!r ? PLACES[this.m.place].name : many ? '<span id="h-riv"></span>' : `${this.rivalName()}: <span id="h-riv"></span> sold at ${pounds(r.decision.price)}`}</span></div><div class="bar"><i id="h-bar"></i></div>
+      <div class="card" style="display:grid;gap:10px"><div class="row"><b class="num" id="h-time" style="font-size:20px"></b><span class="sm num">${!r ? PLACES[this.m.place].name : many ? '<span id="h-riv"></span>' : `${this.rivalName()}: <span id="h-riv"></span> sold at <span id="h-rp"></span>`}</span></div><div class="bar"><i id="h-bar"></i></div>
       <div class="seg"><button data-do="speed" data-v="1" aria-pressed="${this.s.speed === 1}">1×</button><button data-do="speed" data-v="2" aria-pressed="${this.s.speed === 2}">2×</button><button data-do="skip">Skip</button>${this.speaker()}</div></div>`;
   }
   private speaker() { return `<button class="spk" data-do="sound" aria-label="Sound" aria-pressed="${this.s.sound}">${soundIcon(this.s.sound)}</button>`; }
   private hud() {
     const p = this.play; if (!p || this.screen !== 'trade') return; const d = this.m.you.log.at(-1)!, set = (id: string, v: string) => { const e = this.ui.querySelector(id); if (e && e.textContent !== v) e.textContent = v; };
     const gone = p.sold + p.early, paid = p.early ? d.ledger.extra : 0; set('#h-sold', String(gone)); set('#h-left', gone >= d.result.made ? 'None' : String(d.result.made - gone)); set('#h-cash', pounds(p.taken + paid)); const t = Math.min(C.dayMinutes, Math.max(0, p.t)); set('#h-time', p.t >= C.dayMinutes ? 'Closing up' : clock(Math.floor(t / 5) * 5));
-    const n = (k: number) => p.result.people.filter(x => x.stall === k && x.served! <= p.t).length, foes = this.m.rivals; set('#h-riv', foes.length > 1 ? foes.map((x, i) => `${PERSONAS[x.persona!].name} ${n(i + 1)}`).join(', ') + ' sold' : String(n(1))); const b = this.ui.querySelector<HTMLElement>('#h-bar'); if (b) b.style.transform = `scaleX(${t / C.dayMinutes})`;
+    const n = (k: number) => p.result.people.filter(x => x.stall === k && x.served! <= p.t).length, foes = this.m.rivals; if (foes[0]) set('#h-rp', pounds(this.board(foes[0])!)); set('#h-riv', foes.length > 1 ? foes.map((x, i) => `${PERSONAS[x.persona!].name} ${n(i + 1)}`).join(', ') + ' sold' : String(n(1))); const b = this.ui.querySelector<HTMLElement>('#h-bar'); if (b) b.style.transform = `scaleX(${t / C.dayMinutes})`;
   }
   private standings() {
     const m = this.m, a = total(m.you), b = total(m.rivals[0]), top = Math.max(1, a, b), w = (x: number) => Math.max(2, (x / top) * 100);
@@ -195,7 +210,7 @@ export class App {
     const m = this.m, c = this.career, d = m.you.log.at(-1)!, best = m.rivals.slice().sort((a, b) => b.log.at(-1)!.ledger.profit - a.log.at(-1)!.ledger.profit)[0], kept = m.you.kept, waste = d.result.unsold - kept, by = Object.entries(d.result.by), l = d.ledger, line = (a: string, b: string, c = '') => `<span class="${c}">${a}</span><span class="num ${c}">${b}</span>`, minus = (p: number) => (p ? '−' + pounds(p) : pounds(0));
     return `<div class="sp"></div><div class="panel"><div class="row" style="align-items:flex-end"><div><h2 data-h tabindex="-1" style="font-size:16px;font-weight:600">Day ${d.day} profit</h2><div class="big num">${sign(l.profit)}</div></div><div style="text-align:right"><span class="sm">Happy customers</span><b class="num" style="font-size:26px;display:block;line-height:1.1">${d.result.sold ? Math.round(d.result.satisfaction * 100) + '%' : 'None yet'}</b></div></div>
       <div class="led">${by.length > 1 ? by.map(([k, b]) => line(DRINKS[k as DrinkId].name, `${b!.sold + (k === 'lemonade' ? d.result.presold : 0)} of ${b!.made}`)).join('') : line('Cups sold', `${d.result.sold + d.result.presold} of ${d.result.made}`)}${line('Revenue', pounds(l.revenue))}${l.extra ? line(d.offer?.id === 'judge' ? 'including the critic’s prize' : 'including the coach party', pounds(l.extra), 'sub') : ''}${d.result.cakes ? line(`including ${d.result.cakes} slices of ${STAFF.lena.name}’s cake`, pounds(d.result.cakes * 60), 'sub') : ''}${line('Supplies', minus(l.supplies))}${line('Rent', minus(l.rent))}${l.promotion ? line('Promotion', minus(l.promotion)) : ''}${l.offer ? line({ judge: 'Critic’s entry fee', lemons: 'Lemon deal', helper: 'Helper', coach: '' }[d.offer!.id], minus(l.offer)) : ''}${l.upgrades ? line('Upgrades', minus(l.upgrades)) : ''}${line('Total costs', minus(l.costs), 't')}${line('Cash', pounds(l.cash))}${waste > 0 ? line('Unsold, thrown away', `${waste} ${waste === 1 ? 'cup' : 'cups'}`) : ''}${kept ? line('Kept in the fridge', `${kept} ${kept === 1 ? 'cup' : 'cups'}`) : ''}</div>
-      ${this.stars.map(s => `<div class="tip new">${starIcon(true)}<div><b>You earned a star</b>${STARS[s]}.</div></div>`).join('')}<div class="why">${insights(m.you, best).map(i => `<div class="tip"><b>${i.title}</b>${i.text}</div>`).join('')}</div>
+      ${this.stars.map(s => `<div class="tip new">${starIcon(true)}<div><b>You earned a star</b>${STARS[s]}.</div></div>`).join('')}<div class="why">${[hindsight(m.you), ...insights(m.you, best)].filter(i => !!i).map(i => `<div class="tip"><b>${i.title}</b>${i.text}</div>`).join('')}</div>
       <div class="says" aria-label="What customers said">${feedback(m.you).map(x => `<span>“${x.text}” × ${x.n}</span>`).join('')}</div>
       ${c ? (next(c) ? `<div class="goals">${goalBars(c)}</div>` : `<div class="row"><b>Shop rating</b>${starRow(c)}</div>`) : this.standings()}${m.rivals.map(t => { const r = t.log.at(-1)!; return `<p class="sm num">${PERSONAS[t.persona!].name} sold ${r.result.sold + r.result.presold}${r.decision.special ? ` with ${SPECIALS[r.decision.special].name.toLowerCase()}` : ''} at ${pounds(r.decision.price)} and ${r.ledger.profit < 0 ? 'lost' : 'made'} ${pounds(Math.abs(r.ledger.profit))} today.${gossip(t) && ` <b class="gos">${gossip(t)}</b>`}</p>`; }).join('')}
       <button class="go pin" data-do="next">${m.phase === 'over' ? 'See who won' : 'Next day'}</button></div>`;
@@ -209,5 +224,6 @@ export class App {
   /** For automated tests. */
   show(s: Screen) { this.go(s); }
   seek(minute: number) { if (this.play) this.play.t = minute; }
+  get asking() { return this.play?.asking ? this.play.ask : null; }
   get debug() { return { market: this.market?.stats, playing: !!this.play, save: this.s }; }
 }
