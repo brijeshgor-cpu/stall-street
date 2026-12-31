@@ -2,6 +2,11 @@
 
 Written by `npm run release` from `src/versions.json`.
 
+## 0.8: Sound (2026-12-31)
+
+- Coins, crowds, weather and a jingle for how your day went
+- A sound button on the menu and while trading
+
 ## 0.7: Smarter rivals (2026-12-31)
 
 - Rivals notice your price, your extras and when you sell out

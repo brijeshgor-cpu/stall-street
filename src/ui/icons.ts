@@ -39,3 +39,5 @@ export const placeIcon: Record<PlaceId, string> = {
   high: S('<path d="M5 13h17v30H5z" fill="#ee7a22"/><path d="M22 5h20v38H22z" fill="#8a4fa3"/><g fill="#fff6df"><path d="M9 18h9v5H9zM9 28h9v5H9zM27 11h10v5H27zM27 21h10v5H27zM27 31h10v5H27z"/></g>'), shop: S('<path d="M7 20h34v23H7z" fill="#fff1cf"/><path d="M4 21 8 8h32l4 13z" fill="#ffc93c"/><path d="M15 8h6v13h-6zM27 8h6v13h-6z" fill="#fff"/><path d="M11 26h14v10H11z" fill="#1f8fc4"/><path d="M29 26h8v17h-8z" fill="#22264f"/>'),
 };
 export const starIcon = (on: boolean) => S(`<path d="m24 4 6 13 14 1.500-10.500 9.500 3 14L24 35l-12.500 7 3-14L4 18.500 18 17z" fill="${on ? '#ffb81f' : '#eadcb8'}"/>`);
+const SPEAKER = '<path d="M7 18h8l11-9v30l-11-9H7z" fill="currentColor"/>', HALF = '<path d="M32 17q6 7 0 14M37 11q11 13 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>', CROSS = '<path d="m32 18 11 12m0-12L32 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>';
+export const soundIcon = (on: boolean) => S(SPEAKER + (on ? HALF : CROSS));

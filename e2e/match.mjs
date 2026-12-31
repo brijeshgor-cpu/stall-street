@@ -72,8 +72,25 @@ async function days(browser) {
     await tap(p, '[data-do=open]'); await p.evaluate(() => window.app.seek(66)); await p.waitForTimeout(1800); await p.screenshot({ path: `${OUT}/t-${crowd}.png` }); await tap(p, '[data-do=skip]'); await layout(p, crowd + ' results'); await p.screenshot({ path: `${OUT}/r-${crowd}.png` }); await p.context().close();
   }
 }
+async function sound(browser) {
+  const p = await page(browser, 390, 844);
+  // Every sound, rendered to numbers: it exists, never distorts, fades out, and the background stays behind the coins.
+  const r = await p.evaluate(async () => {
+    const { cue, ambience } = window.sounds, S = 44100, out = {}, level = d => { let peak = 0, sum = 0; for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x * x; } return { peak, rms: Math.sqrt(sum / d.length) }; };
+    for (const n of ['tap', 'up', 'down', 'coin', 'open', 'soldout', 'good', 'bad', 'buy', 'star', 'win', 'lose']) { const c = new OfflineAudioContext(1, S * 2.6, S); cue(c, c.destination, n, 0.01, 2); const d = (await c.startRendering()).getChannelData(0); let end = 0; d.forEach((x, i) => { if (Math.abs(x) > 0.004) end = i; }); out[n] = { ...level(d), end: end / S }; }
+    for (const [n, air, k] of [['quiet', { birds: true }, 1], ['busy', {}, 30], ['rain', { rain: true }, 12], ['hot', { hot: true }, 12]]) { const c = new OfflineAudioContext(1, S * 4, S), a = ambience(c, c.destination, air); a.crowd(k); out['air ' + n] = level((await c.startRendering()).getChannelData(0).slice(S * 2)); }
+    return out;
+  });
+  for (const [k, v] of Object.entries(r)) { console.log(k.padEnd(10), 'peak', v.peak.toFixed(3), 'rms', v.rms.toFixed(4), v.end ? 'lasts ' + v.end.toFixed(2) + 's' : ''); ok(v.peak > 0.02 && v.peak < 0.75, `${k} is silent or too loud (${v.peak.toFixed(2)})`); if (v.end) ok(v.end < 2.2, k + ' drags on'); }
+  ok(r['air busy'].rms > r['air quiet'].rms * 1.5, 'a busy market sounds no busier'); for (const k of ['busy', 'rain', 'hot']) ok(r['air ' + k].peak < r.coin.peak * 0.7, k + ' drowns the coins');
+  const log = () => p.evaluate(() => window.app.sound.log.slice()), on = () => p.evaluate(() => window.app.sound.playing);
+  ok(!(await log()).length, 'sound before a tap'); await tap(p, '[data-do=new]'); await tap(p, '[data-step=price][data-d="5"]'); await tap(p, '[data-do=open]'); await p.waitForTimeout(6500); ok(await on(), 'no background while trading'); await layout(p, 'trade'); await p.screenshot({ path: `${OUT}/snd-trade.png` }); await tap(p, '[data-do=skip]'); ok(!(await on()), 'background carries on after closing');
+  const L = await log(); for (const c of ['tap', 'up', 'open', 'coin']) ok(L.includes(c), 'never heard: ' + c); ok(['good', 'bad'].includes(L.at(-1)), 'no closing jingle');
+  await tap(p, '[data-do=next]'); await tap(p, '[data-do=home]'); await tap(p, '.home [data-do=sound]'); const n = (await log()).length; await p.screenshot({ path: `${OUT}/snd-home.png` }); await tap(p, '[data-do=resume]'); ok((await log()).length === n, 'plays when muted'); await p.reload(); await p.waitForSelector('.home'); ok((await p.getAttribute('.home [data-do=sound]', 'aria-pressed')) === 'false', 'mute is forgotten'); await p.context().close();
+  const q = await page(browser, 390, 844); await q.evaluate(() => { delete window.AudioContext; window.AudioContext = undefined; }); await tap(q, '[data-do=new]'); await tap(q, '[data-do=open]'); await tap(q, '[data-do=skip]'); await layout(q, 'results without audio'); await q.context().close();
+}
 async function flat() { const b = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis'] }), c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); p.on('pageerror', e => problems.push('no-3D error: ' + e.message)); await p.goto(URL_ + '#test'); await p.waitForSelector('.home'); await tap(p, '[data-do=new]'); await tap(p, '[data-do=open]'); await p.waitForTimeout(500); await tap(p, '[data-do=skip]'); ok(await p.$('.led'), 'game stops without 3D'); await b.close(); }
-const part = process.argv[2]; // full, sizes, days, career, guide or flat; everything if left out
+const part = process.argv[2]; // full, sizes, days, career, guide, sound or flat; everything if left out
 const [b1, b2, b3] = await Promise.all([1, 2, 3].map(() => chromium.launch({ args: gl })));
-await Promise.all([(!part || part === 'full') && full(b1), (!part || part === 'sizes') && sizes(b2), (!part || part === 'days') && days(b3), (!part || part === 'flat') && flat(), (!part || part === 'career') && career(b2), (!part || part === 'guide') && guide(b1)]).catch(e => problems.push(String(e)));
+await Promise.all([(!part || part === 'full') && full(b1), (!part || part === 'sizes') && sizes(b2), (!part || part === 'days') && days(b3), (!part || part === 'flat') && flat(), (!part || part === 'career') && career(b2), (!part || part === 'guide') && guide(b1), (!part || part === 'sound') && sound(b3)]).catch(e => problems.push(String(e)));
 await b1.close(); await b2.close(); await b3.close(); server.close(); console.log(problems.length ? 'PROBLEMS\n' + problems.join('\n') : 'All browser checks passed'); process.exit(problems.length ? 1 : 0);

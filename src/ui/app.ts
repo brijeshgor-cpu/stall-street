@@ -6,12 +6,13 @@ import { canMove, careerDay, careerNext, move, newCareer, next, shopBuy, STARS, 
 import { DRINKS, PLACES, SHOP_COLORS, STAFF } from '../sim/places';
 import { help } from './help';
 import { news, VERSION } from './news';
+import { Sound } from './sound';
 import { found, goalBars, journey, progress, starRow, upgradeList } from './career';
 import { gossip, clock, feedback, insights, pounds, tasting } from '../sim/insights';
 import { buyUpgrade, canAccept, canBuy, canPromote, costs, fit, isHelped, itemCost, maxCups, newMatch, nextDay, placeOf, playDay, todayForecast, todayOffer, total, unitCost, type Match } from '../sim/match';
 import type { DayResult, Decision, DrinkId, Forecast, MenuItem, Offer, PersonaId, PresetId, Recipe, SpecialId, UpgradeId } from '../sim/types';
 import { load, save, unlocked, type Save } from '../store';
-import { homeIcon, lockIcon, specialIcon, starIcon, upgradeIcon, weatherIcon } from './icons';
+import { homeIcon, lockIcon, soundIcon, specialIcon, starIcon, upgradeIcon, weatherIcon } from './icons';
 
 type Screen = 'home' | 'prep' | 'upgrades' | 'trade' | 'results' | 'over' | 'journey' | 'found' | 'help' | 'news';
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -27,8 +28,8 @@ const offerText = (o: Offer): [string, string, string] => ({
 const sign = (p: number) => `<span class="${p < 0 ? 'neg' : ''}">${pounds(p)}</span>`;
 
 export class App {
-  private s: Save = load(); private market: Market | null = null; private screen: Screen = 'home'; private arm: string | null = null; private tab: DrinkId = 'lemonade'; private stars: StarId[] = []; private shopName = 'The Lemon Corner'; private shopColor = SHOP_COLORS[0]; private peek: SpecialId | null = null;
-  private play: { result: DayResult; t: number; end: number; start: number; sold: number; early: number; taken: number; queue: { at: number; paid: number }[] } | null = null; private last = 0; private hold = 0;
+  private s: Save = load(); readonly sound = new Sound(this.s.sound); private market: Market | null = null; private screen: Screen = 'home'; private arm: string | null = null; private tab: DrinkId = 'lemonade'; private stars: StarId[] = []; private shopName = 'The Lemon Corner'; private shopColor = SHOP_COLORS[0]; private peek: SpecialId | null = null;
+  private play: { result: DayResult; t: number; end: number; start: number; sold: number; early: number; made: number; taken: number; queue: { at: number; paid: number }[] } | null = null; private last = 0; private hold = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
@@ -50,7 +51,7 @@ export class App {
   // ---- time
   private tick = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; const p = this.play; let step = 0;
-    if (p) { step = dt * RATE * this.s.speed; p.t += step; while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); } this.hud(); }
+    if (p) { step = dt * RATE * this.s.speed; p.t += step; while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); this.sound.coin(); if (p.sold + p.early === p.made) this.sound.play('soldout'); } this.hud(); const near = p.result.people.filter(x => x.at <= p.t && p.t < (x.served ?? x.at) + 6).length; this.sound.crowd(near); }
     try { this.market?.frame(dt, p ? p.t : null, step); } catch (e) { console.warn('3D view stopped; playing on without it.', e); this.market = null; }
     if (p && p.t >= p.end) this.finish(); requestAnimationFrame(this.tick);
   };
@@ -60,9 +61,9 @@ export class App {
     if (match.phase === 'over') { const a = total(match.you), b = total(match.rivals[0]), s = this.s; s.played++; if (a > b) { s.won++; const id = match.rivals[0].persona!; if (!s.beaten.includes(id)) s.beaten.push(id); } s.best = Math.max(s.best ?? -1e9, a); if (a !== b) s.form = nextForm(s.form, a > b); }
     this.m = match; // saved now, so a reload lands on the results and the day can't be replayed
     this.dress(); this.market?.begin(result); const [start, end] = [-16, Math.max(182, ...result.people.map(x => x.served ?? 0)) + 9];
-    this.play = { result, t: start, start, end, sold: 0, taken: 0, early: this.m.you.log.at(-1)!.result.presold, queue: result.people.filter(x => x.stall === 0).map(x => ({ at: x.served!, paid: x.paid! })).sort((a, b) => a.at - b.at) }; this.go('trade'); const o = this.m.you.log.at(-1)!; if (o.result.presold) this.market?.sale(o.ledger.extra);
+    this.play = { result, t: start, start, end, sold: 0, taken: 0, made: this.m.you.log.at(-1)!.result.made, early: this.m.you.log.at(-1)!.result.presold, queue: result.people.filter(x => x.stall === 0).map(x => ({ at: x.served!, paid: x.paid! })).sort((a, b) => a.at - b.at) }; this.go('trade'); const o = this.m.you.log.at(-1)!, f = o.forecast; this.sound.play('open'); this.sound.begin({ rain: f.sky === 'rainy', hot: f.temp === 'hot', birds: f.sky !== 'rainy' && (this.m.place === 'park' || this.m.place === 'street') }); if (o.result.presold) this.market?.sale(o.ledger.extra);
   }
-  private finish() { this.play = null; this.market?.clear(); this.go('results'); }
+  private finish() { this.play = null; this.market?.clear(); this.sound.end(); this.go('results'); this.sound.play(this.stars.length ? 'star' : this.m.you.log.at(-1)!.ledger.profit > 0 ? 'good' : 'bad'); }
 
   // ---- the scene
   private dress() {
@@ -84,17 +85,19 @@ export class App {
   private step(k: string, d: number) {
     const n: Decision = structuredClone(this.m.you.next), i = (this.tab !== 'lemonade' && n.menu?.find(x => x.id === this.tab)) || n;
     if (k === 'cups') i.cups += d; else if (k === 'price') i.price = Math.round((i.price + d) / 5) * 5; else i.recipe[k as keyof Recipe] += d;
-    this.decide(n);
+    const was = JSON.stringify(this.m.you.next); this.decide(n); if (JSON.stringify(this.m.you.next) !== was) this.sound.play(d > 0 ? 'up' : 'down');
   }
   private decide(n: Decision) { const m = structuredClone(this.m); m.you.next = fit(m.you, n, todayOffer(m), m.specials, placeOf(m)); this.m = m; this.paint(); this.dress(); }
   private click(e: MouseEvent) {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return; const d = b.dataset;
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return; const d = b.dataset; this.sound.wake();
+    if (d.do === 'sound') { this.s.sound = !this.s.sound; save(this.s); this.sound.set(this.s.sound); this.sound.play('tap'); b.innerHTML = soundIcon(this.s.sound); b.setAttribute('aria-pressed', String(this.s.sound)); return; }
+    if (!d.step && !['open', 'skip'].includes(d.do!) && !(d.buy && this.arm === d.buy) && !(d.do === 'next' && this.m.phase === 'over')) this.sound.play('tap');
     if (d.step) { if (e.detail === 0) this.step(d.step, Number(d.d)); return; } // keyboard; touch is handled on press
     if (d.preset) { this.decide({ ...this.m.you.next, recipe: { ...PRESETS[d.preset as PresetId] } }); return; }
     if (d.special) { const id = d.special as SpecialId, n = this.m.you.next; if (!this.m.specials.includes(id)) { this.peek = id; this.paint(); return; } this.peek = null; this.decide({ ...n, special: n.special === id ? null : id }); return; }
     if (d.tab) { this.tab = d.tab as DrinkId; this.go('prep', false); return; }
     if (d.color) { this.keepName(); this.shopColor = d.color; this.ui.querySelectorAll<HTMLElement>('[data-color]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.color === d.color))); return; }
-    if (d.buy) { const id = d.buy, at = this.ui.querySelector('.panel')!.scrollTop; if (this.arm !== id) { this.arm = id; this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; } this.arm = null; if (id.startsWith('shop:')) { this.s.career = shopBuy(this.career!, id.slice(5) as ShopBuy); save(this.s); } else this.m = buyUpgrade(this.m, id as UpgradeId); this.dress(); this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; }
+    if (d.buy) { const id = d.buy, at = this.ui.querySelector('.panel')!.scrollTop; if (this.arm !== id) { this.arm = id; this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; } this.arm = null; this.sound.play('buy'); if (id.startsWith('shop:')) { this.s.career = shopBuy(this.career!, id.slice(5) as ShopBuy); save(this.s); } else this.m = buyUpgrade(this.m, id as UpgradeId); this.dress(); this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; }
     switch (d.do) {
       case 'new': this.s.mode = 'quick'; this.tab = 'lemonade'; this.m = newMatch(Math.floor(Math.random() * 2 ** 31), undefined, unlocked(this.s), this.s.form); this.go('prep'); break;
       case 'rematch': this.m = newMatch(Math.floor(Math.random() * 2 ** 31), this.m.rivals[0].persona!, unlocked(this.s), this.s.form); this.go('prep'); break;
@@ -114,7 +117,7 @@ export class App {
       case 'open': this.open(); break;
       case 'speed': this.s.speed = d.v === '2' ? 2 : 1; save(this.s); this.ui.querySelectorAll('[data-do=speed]').forEach(x => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.v === d.v))); break;
       case 'skip': this.finish(); break;
-      case 'next': if (this.m.phase === 'over') this.go('over'); else if (this.career) { const c = this.s.career = careerNext(this.career); save(this.s); this.stars = []; this.go(canMove(c) ? 'journey' : 'prep'); } else { this.m = nextDay(this.m); this.go('prep'); } break;
+      case 'next': if (this.m.phase === 'over') { this.go('over'); this.sound.play(total(this.m.you) > total(this.m.rivals[0]) ? 'win' : 'lose'); } else if (this.career) { const c = this.s.career = careerNext(this.career); save(this.s); this.stars = []; this.go(canMove(c) ? 'journey' : 'prep'); } else { this.m = nextDay(this.m); this.go('prep'); } break;
     }
   }
 
@@ -130,7 +133,7 @@ export class App {
   private home() {
     const { match: m, played, won, best, career: c } = this.s, going = m && !(m.phase === 'over');
     const long = c ? `<button class="alt" data-do="resume" data-v="career">Continue your career<small>${c.match.you.shop ? '<span data-name></span>' : PLACES[c.match.place].name}, day ${c.match.day}</small></button>` : `<button class="alt" data-do="career">Career<small>From one small stall to your own shop</small></button>`;
-    return `<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel">
+    return `${this.speaker()}<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel">
       ${going ? `<button class="go" data-do="resume" data-v="quick">Continue Quick Market<small>Day ${m.day} of ${m.days} against ${PERSONAS[m.rivals[0].persona!].name}</small></button><button class="link" data-do="new">Start a new Quick Market</button>` : `<button class="go" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}${long}
       ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>${this.nextUnlock()}` : ''}<div class="duo"><button class="link" data-do="help">How to play</button><button class="link" data-do="news">Version ${VERSION}</button></div></div>`;
   }
@@ -176,8 +179,9 @@ export class App {
     const r = this.m.rivals[0]?.log.at(-1), many = this.m.rivals.length > 1;
     return `<h2 data-h tabindex="-1" style="position:absolute;opacity:0">Trading</h2><div class="hud"><div class="card"><span class="sm">Sold</span><b class="num" id="h-sold"></b></div><div class="card"><span class="sm">Left</span><b class="num" id="h-left"></b></div><div class="card"><span class="sm">Takings</span><b class="num" id="h-cash"></b></div></div><div class="sp"></div>
       <div class="card" style="display:grid;gap:10px"><div class="row"><b class="num" id="h-time" style="font-size:20px"></b><span class="sm num">${!r ? PLACES[this.m.place].name : many ? '<span id="h-riv"></span>' : `${this.rivalName()}: <span id="h-riv"></span> sold at ${pounds(r.decision.price)}`}</span></div><div class="bar"><i id="h-bar"></i></div>
-      <div class="seg"><button data-do="speed" data-v="1" aria-pressed="${this.s.speed === 1}">1×</button><button data-do="speed" data-v="2" aria-pressed="${this.s.speed === 2}">2×</button><button data-do="skip">Skip</button></div></div>`;
+      <div class="seg"><button data-do="speed" data-v="1" aria-pressed="${this.s.speed === 1}">1×</button><button data-do="speed" data-v="2" aria-pressed="${this.s.speed === 2}">2×</button><button data-do="skip">Skip</button>${this.speaker()}</div></div>`;
   }
+  private speaker() { return `<button class="spk" data-do="sound" aria-label="Sound" aria-pressed="${this.s.sound}">${soundIcon(this.s.sound)}</button>`; }
   private hud() {
     const p = this.play; if (!p || this.screen !== 'trade') return; const d = this.m.you.log.at(-1)!, set = (id: string, v: string) => { const e = this.ui.querySelector(id); if (e && e.textContent !== v) e.textContent = v; };
     const gone = p.sold + p.early, paid = p.early ? d.ledger.extra : 0; set('#h-sold', String(gone)); set('#h-left', gone >= d.result.made ? 'None' : String(d.result.made - gone)); set('#h-cash', pounds(p.taken + paid)); const t = Math.min(C.dayMinutes, Math.max(0, p.t)); set('#h-time', p.t >= C.dayMinutes ? 'Closing up' : clock(Math.floor(t / 5) * 5));
