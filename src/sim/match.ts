@@ -1,5 +1,5 @@
 import { chooseUpgrade, decide, type RivalView } from './ai';
-import { CONFIG as C, PERSONAS, PRESETS, SPECIALS, cupCost, upgradeInfo } from './config';
+import { CONFIG as C, FORM, PERSONAS, PRESETS, SPECIALS, cupCost, upgradeInfo } from './config';
 import { maxCupsFor, simulateDay } from './day';
 import { DRINKS, FIRST_MENU, NEW_FIZZ, PLACES, type Place } from './places';
 import { rngFor } from './rng';
@@ -15,16 +15,16 @@ export interface Trader {
   kept: number; shop: Shop | null;
 }
 /** specials: the extra ingredients everyone in this match can use. */
-export interface Match { v: 2; specials: SpecialId[]; mode: 'quick' | 'career'; place: PlaceId; seed: number; day: number; days: number; phase: 'prep' | 'results' | 'over'; you: Trader; rivals: Trader[] }
+export interface Match { v: 2; specials: SpecialId[]; mode: 'quick' | 'career'; /** How well the player has been doing, which sets how sharp a Quick Market rival is. */ form?: number; place: PlaceId; seed: number; day: number; days: number; phase: 'prep' | 'results' | 'over'; you: Trader; rivals: Trader[] }
 
 export const trader = (persona: PersonaId | null): Trader => ({
   persona, cash: C.startCash, reputation: C.reputation.start, upgrades: [], spent: 0, log: [], kept: 0, shop: null,
   next: { recipe: { ...PRESETS.classic }, cups: 30, price: 120, promote: false, special: null, accept: false },
 });
 
-export function newMatch(seed: number, persona?: PersonaId, specials: SpecialId[] = ['mint']): Match {
+export function newMatch(seed: number, persona?: PersonaId, specials: SpecialId[] = ['mint'], form = 0): Match {
   const ids = Object.keys(PERSONAS) as PersonaId[];
-  return { v: 2, specials: [...specials], mode: 'quick', place: 'park', seed, day: 1, days: C.days, phase: 'prep', you: trader(null), rivals: [trader(persona ?? ids[Math.floor(rngFor(seed, 'rival')() * ids.length)])] };
+  return { v: 2, specials: [...specials], mode: 'quick', place: 'park', form, seed, day: 1, days: C.days, phase: 'prep', you: trader(null), rivals: [trader(persona ?? ids[Math.floor(rngFor(seed, 'rival')() * ids.length)])] };
 }
 export const placeOf = (m: Match): Place => PLACES[m.place];
 export const todayForecast = (m: Match) => forecast(m.seed, m.day, placeOf(m));
@@ -61,7 +61,7 @@ export function fit(t: Trader, d: Decision, o: Offer | null = null, specials: Sp
   const recipe = mix(d.recipe), special = d.special && specials.includes(d.special) ? d.special : null, asked = (id: MenuItem['id'], first: MenuItem) => d.menu?.find(i => i.id === id) ?? first;
   const base: Decision = { ...d, recipe, special, accept: false, menu: [] };
   const promote = d.promote && canPromote(t, base, null, p), accept = !!d.accept && canAccept(t, { ...base, promote }, o, p);
-  const out: Decision = { recipe, special, cups: 0, price: n(d.price, C.priceMin, C.priceMax), promote, accept };
+  const out: Decision = { ...(t.persona && d.note && { note: d.note }), recipe, special, cups: 0, price: n(d.price, C.priceMin, C.priceMax), promote, accept };
   out.cups = n(d.cups, accept ? o!.cups : 0, maxCups(t, out, o, p)); // promised cups have to be made
   if (t.shop) for (const i of [asked('warm', FIRST_MENU[0]), ...(t.shop.fizz ? [asked('fizz', NEW_FIZZ)] : [])]) {
     const item = { id: i.id, recipe: mix(i.recipe), cups: 0, price: n(i.price, C.priceMin, C.priceMax) }; out.menu = [...(out.menu ?? []), item]; item.cups = n(i.cups, 0, maxCups(t, out, o, p, i.id));
@@ -86,8 +86,9 @@ export function buyUpgrade(m: Match, id: UpgradeId): Match {
 
 function viewFor(m: Match, i: number, f: Forecast): RivalView {
   const t = m.rivals[i], others = [m.you, ...m.rivals.filter((_, k) => k !== i)];
-  return { day: m.day, days: m.days, forecast: f, specials: [...m.specials], offer: todayOffer(m), place: m.mode === 'quick' ? { ...placeOf(m), skill: 0 } : placeOf(m), shop: !!t.shop, cash: t.cash, reputation: t.reputation, upgrades: [...t.upgrades], own: t.log.map(({ forecast, decision, result }) => ({ forecast, decision, result })),
-    pricesYesterday: others.flatMap(o => o.log.at(-1)?.decision.price ?? []) };
+  return { day: m.day, days: m.days, forecast: f, specials: [...m.specials], offer: todayOffer(m), place: m.mode === 'quick' ? { ...placeOf(m), skill: (m.form ?? 0) * FORM.skill } : placeOf(m), shop: !!t.shop, cash: t.cash, reputation: t.reputation, upgrades: [...t.upgrades], own: t.log.map(({ forecast, decision, result }) => ({ forecast, decision, result })),
+    pricesYesterday: others.flatMap(o => o.log.at(-1)?.decision.price ?? []),
+    seen: others.flatMap(o => { const l = o.log.at(-1); return l ? [{ price: l.decision.price, special: l.decision.special ?? null, soldOut: l.result.soldOutAt !== null }] : []; }) };
 }
 
 /** Rivals choose first, from public information only. Then everyone trades with the same crowd. */

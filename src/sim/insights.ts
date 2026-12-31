@@ -32,6 +32,21 @@ export function feedback(t: Trader): { text: string; n: number }[] {
   return all.filter(a => a.n >= 2).sort((a, b) => b.n - a.n).slice(0, 3);
 }
 
+/** A rival's slip, or what they picked up from you. Only said when it made a difference. */
+export function gossip(t: Trader): string {
+  const { decision: d, result: r } = t.log.at(-1)!, waste = r.unsold > r.made * 0.25, out = r.soldOutAt !== null;
+  switch (d.note) {
+    case 'toomany': return waste ? `They made far too many and threw away ${r.unsold}.` : '';
+    case 'toofew': return out ? `They made too few and ran out by ${clock(r.soldOutAt!)}.` : '';
+    case 'toodear': return r.lostPrice > 4 ? 'They got greedy, and people walked away from the price.' : '';
+    case 'wrongday': return 'They got the ice wrong for the weather.';
+    case 'cheaper': return 'They cut their price after seeing yours.';
+    case 'copied': return d.special ? `They’ve borrowed your ${SPECIALS[d.special].name.toLowerCase()} idea.` : '';
+    case 'busier': return 'They saw you sell out, so they made more.';
+    default: return '';
+  }
+}
+
 /** What yesterday's customers made of each ingredient. Null before the first sale. */
 export function tasting(t: Trader, id: DrinkId = 'lemonade'): Record<keyof Recipe, { text: string; ok: boolean }> | null {
   const r = t.log.at(-1)?.result.by[id]; if (!r?.sold) return null;

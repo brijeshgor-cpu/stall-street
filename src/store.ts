@@ -1,12 +1,12 @@
 import { STARS, type Career } from './sim/career';
 import { ORDER } from './sim/places';
 import { fit, placeOf, todayOffer, type Match } from './sim/match';
-import { CONFIG, PERSONAS, SPECIALS } from './sim/config';
+import { CONFIG, FORM, PERSONAS, SPECIALS } from './sim/config';
 import type { SpecialId } from './sim/types';
 
-export interface Save { v: 1; match: Match | null; career: Career | null; mode: 'quick' | 'career'; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[] }
+export interface Save { v: 1; match: Match | null; career: Career | null; mode: 'quick' | 'career'; speed: 1 | 2; played: number; won: number; best: number | null; beaten: string[]; /** Recent Quick Market results, which set how sharp the next rival is. */ form: number }
 const KEY = 'stall-street';
-export const fresh = (): Save => ({ v: 1, match: null, career: null, mode: 'quick', speed: 1, played: 0, won: 0, best: null, beaten: [] });
+export const fresh = (): Save => ({ v: 1, match: null, career: null, mode: 'quick', speed: 1, played: 0, won: 0, best: null, beaten: [], form: 0 });
 
 /** Extra ingredients earned so far. Kept for good, and shared with whoever you play. */
 export const unlocked = (s: Pick<Save, 'played' | 'won' | 'beaten'>): SpecialId[] => ['mint', ...(s.played >= 1 ? ['strawberry' as const] : []), ...(s.won >= 1 ? ['ginger' as const] : []), ...(s.beaten.length >= 3 ? ['honey' as const] : [])];
@@ -37,7 +37,7 @@ export function parse(text: string | null): Save {
     const d = JSON.parse(text ?? 'null');
     if (!d || d.v !== 1) return s;
     if (d.speed === 2) s.speed = 2;
-    if (num(d.played)) s.played = d.played; if (num(d.won)) s.won = d.won; if (num(d.best)) s.best = d.best;
+    if (num(d.played)) s.played = d.played; if (num(d.won)) s.won = d.won; if (num(d.best)) s.best = d.best; if (num(d.form)) s.form = Math.max(0, Math.min(FORM.max, d.form));
     if (Array.isArray(d.beaten)) s.beaten = d.beaten.filter((x: unknown) => typeof x === 'string' && x in PERSONAS);
     if (d.mode === 'career') s.mode = 'career';
     if (goodCareer(d.career)) { const c: Career = d.career, m = c.match; m.you.next = fit(m.you, m.you.next, m.phase === 'prep' ? todayOffer(m) : null, m.specials, placeOf(m)); s.career = c; }

@@ -21,9 +21,11 @@ export interface Shop { name: string; color: string; tables: number; staff: Staf
 /** A second or third drink on a shop's menu. The recipe's `ice` is that drink's own third ingredient. */
 export interface MenuItem { id: Exclude<DrinkId, 'lemonade'>; recipe: Recipe; cups: number; price: number }
 
+export type RivalNote = 'toomany' | 'toofew' | 'toodear' | 'wrongday' | 'cheaper' | 'copied' | 'busier';
+
 export interface Recipe { lemons: number; sugar: number; ice: number }
 /** Everything a trader chooses each day. Price in pence. */
-export interface Decision { recipe: Recipe; cups: number; price: number; promote: boolean; special?: SpecialId | null; accept?: boolean; menu?: MenuItem[] }
+export interface Decision { recipe: Recipe; cups: number; price: number; promote: boolean; special?: SpecialId | null; accept?: boolean; menu?: MenuItem[]; /** Rivals only: today's mistake, or how they answered what they saw yesterday. */ note?: RivalNote }
 export interface Forecast { sky: Sky; temp: Temp; degrees: number; low: number; high: number; crowd: CrowdId }
 
 export interface StallInput { decision: Decision; upgrades: UpgradeId[]; reputation: number; /** Cups promised before opening. */ presold?: number; helper?: boolean; shop?: Shop | null }

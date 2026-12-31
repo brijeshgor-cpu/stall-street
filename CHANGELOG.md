@@ -2,6 +2,12 @@
 
 Written by `npm run release` from `src/versions.json`.
 
+## 0.7: Smarter rivals (2026-12-31)
+
+- Rivals notice your price, your extras and when you sell out
+- They get sharper as you win and ease off when you lose
+- They still have off days, and the results tell you what went wrong
+
 ## 0.6: Menu, icon and version history (2026-12-31)
 
 - Quick Market is now first on the menu

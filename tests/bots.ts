@@ -7,7 +7,7 @@ import type { Decision, PersonaId, SpecialId, UpgradeId } from '../src/sim/types
 
 export type Bot = { want?: (m: Match) => UpgradeId | null; choose: (m: Match) => Decision };
 export const ids = Object.keys(PERSONAS) as PersonaId[];
-const view = (m: Match): RivalView => ({ day: m.day, days: m.days, forecast: todayForecast(m), cash: m.you.cash, reputation: m.you.reputation, upgrades: m.you.upgrades, specials: m.specials, offer: todayOffer(m), place: { ...PLACES[m.place], skill: 0 }, shop: false, own: m.you.log, pricesYesterday: m.rivals.flatMap(r => r.log.at(-1)?.decision.price ?? []) });
+const view = (m: Match): RivalView => ({ day: m.day, days: m.days, forecast: todayForecast(m), cash: m.you.cash, reputation: m.you.reputation, upgrades: m.you.upgrades, specials: m.specials, offer: todayOffer(m), place: { ...PLACES[m.place], skill: 0 }, shop: false, own: m.you.log, seen: [], pricesYesterday: m.rivals.flatMap(r => r.log.at(-1)?.decision.price ?? []) });
 /** Plays one of the rival styles from the player's seat, using the same public view. */
 const as = (id: PersonaId): Bot => ({ want: m => chooseUpgrade(PERSONAS[id], view(m)), choose: m => decide(PERSONAS[id], view(m), rngFor(m.seed, m.day, 'bot')) });
 const fixed = (d: Partial<Decision>): Bot => ({ choose: () => ({ recipe: PRESETS.classic, cups: 40, price: 120, promote: false, ...d }) });
@@ -28,8 +28,8 @@ export const BOTS: Record<string, Bot> = {
     return { recipe: { lemons: f.temp === 'cold' ? 3 : 5, sugar: 3 + Math.round(k.sugar * 0.6 - (use ? SPECIALS[use].sweet : 0)), ice: { cold: 1, mild: 3, hot: 4 }[f.temp] }, price: Math.round({ cold: 105, mild: 145, hot: 190 }[f.temp] * k.price ** 0.6 * lift), cups: cups + (coach ? o.cups : 0), promote: false, special: use, accept: coach || o?.id === 'judge' };
   } },
 };
-export function play(bot: Bot, seed: number, rival: PersonaId, specials: SpecialId[] = SPECIAL_IDS) {
-  let m = newMatch(seed, rival, specials);
+export function play(bot: Bot, seed: number, rival: PersonaId, specials: SpecialId[] = SPECIAL_IDS, form = 0) {
+  let m = newMatch(seed, rival, specials, form);
   while (m.phase !== 'over') { const w = bot.want?.(m); if (w) m = buyUpgrade(m, w); m = nextDay(playDay(m, bot.choose(m)).match); }
   return { you: total(m.you), them: total(m.rivals[0]) };
 }

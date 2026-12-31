@@ -95,6 +95,15 @@ export const upgradeInfo = (id: UpgradeId) => UPGRADES.find(u => u.id === id)!;
 /** Rivals are human: they misjudge demand and price a little, and only half react to the weather. */
 export const RIVAL_ERROR = { stock: 0.24, price: 0.13, weather: 0.55, firstUpgradeDay: 2, noticeCrowd: 0.6, special: 0.3, missOffer: 0.25 };
 
+/** How rivals keep up with you. `form` counts wins, less two for each loss, so the usual result is winning about two matches in three. */
+export const FORM = { max: 5, win: 1, loss: 2, skill: 0.12 };
+export const nextForm = (form: number, won: boolean) => Math.max(0, Math.min(FORM.max, form + (won ? FORM.win : -FORM.loss)));
+/** Everyone has off days, however good they are. `better` is how much practice trims them. */
+export const RIVAL_HUMAN = { mistake: 0.24, better: 0.08, react: 0.45, keen: 0.3 };
+
+/** What a really well-run stall does on each kind of day. Sharper rivals lean towards it. Prices are multiples of the usual fair price. */
+export const RIVAL_GOOD = { lemons: { cold: 3, mild: 5, hot: 5 }, ice: { cold: 1, mild: 3, hot: 4 }, price: { cold: 0.85, mild: 1.18, hot: 1.62 }, share: { cold: 0.23, mild: 0.27, hot: 0.24 } } as Record<'lemons' | 'ice' | 'price' | 'share', Record<Temp, number>>;
+
 export interface Persona { id: PersonaId; name: string; style: string; recipe: PresetId; price: number; stock: number; promo: number; reserve: number; wants: UpgradeId[]; undercut: number; learn: number; ice: Record<Temp, number> }
 /** price and stock multiply the rival's own estimate of a fair price and of demand. */
 export const PERSONAS: Record<PersonaId, Persona> = {

@@ -1,4 +1,5 @@
 [
+  { "version": "0.7", "date": "2026-12-31", "title": "Smarter rivals", "changes": ["Rivals notice your price, your extras and when you sell out", "They get sharper as you win and ease off when you lose", "They still have off days, and the results tell you what went wrong"] },
   { "version": "0.6", "date": "2026-12-31", "title": "Menu, icon and version history", "changes": ["Quick Market is now first on the menu", "New app icon", "Version history, with the version number on the menu"] },
   { "version": "0.5", "date": "2026-12-31", "title": "Career and your own shop", "changes": ["Career mode: Maple Road, the park and the high street, then your own shop", "Shops sell up to three drinks and have tables, staff and decorations", "Four new upgrades: refrigerator, larger stall, extra staff and premium kiosk", "“How to play” guide with screenshots and tips"] },
   { "version": "0.4", "date": "2026-12-31", "title": "Fits your phone", "changes": ["All the daily choices fit on one screen on most phones", "Playable from a web link"] },

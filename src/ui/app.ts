@@ -1,13 +1,13 @@
 import { Market } from '../render/market';
 import type { StallView } from '../render/stall';
 import { RATE } from '../render/rate';
-import { CONFIG as C, CROWDS, PERSONAS, PRESETS, SPECIALS, SPECIAL_IDS, UPGRADES } from '../sim/config';
+import { nextForm, CONFIG as C, CROWDS, PERSONAS, PRESETS, SPECIALS, SPECIAL_IDS, UPGRADES } from '../sim/config';
 import { canMove, careerDay, careerNext, move, newCareer, next, shopBuy, STARS, type Career, type ShopBuy, type StarId } from '../sim/career';
 import { DRINKS, PLACES, SHOP_COLORS, STAFF } from '../sim/places';
 import { help } from './help';
 import { news, VERSION } from './news';
 import { found, goalBars, journey, progress, starRow, upgradeList } from './career';
-import { clock, feedback, insights, pounds, tasting } from '../sim/insights';
+import { gossip, clock, feedback, insights, pounds, tasting } from '../sim/insights';
 import { buyUpgrade, canAccept, canBuy, canPromote, costs, fit, isHelped, itemCost, maxCups, newMatch, nextDay, placeOf, playDay, todayForecast, todayOffer, total, unitCost, type Match } from '../sim/match';
 import type { DayResult, Decision, DrinkId, Forecast, MenuItem, Offer, PersonaId, PresetId, Recipe, SpecialId, UpgradeId } from '../sim/types';
 import { load, save, unlocked, type Save } from '../store';
@@ -57,7 +57,7 @@ export class App {
   private open() {
     const c = this.career; let match: Match, result: DayResult;
     if (c) { const r = careerDay(c, this.m.you.next); this.s.career = r.career; this.stars = r.fresh; match = r.career.match; result = r.result; } else ({ match, result } = playDay(this.m, this.m.you.next));
-    if (match.phase === 'over') { const a = total(match.you), b = total(match.rivals[0]), s = this.s; s.played++; if (a > b) { s.won++; const id = match.rivals[0].persona!; if (!s.beaten.includes(id)) s.beaten.push(id); } s.best = Math.max(s.best ?? -1e9, a); }
+    if (match.phase === 'over') { const a = total(match.you), b = total(match.rivals[0]), s = this.s; s.played++; if (a > b) { s.won++; const id = match.rivals[0].persona!; if (!s.beaten.includes(id)) s.beaten.push(id); } s.best = Math.max(s.best ?? -1e9, a); if (a !== b) s.form = nextForm(s.form, a > b); }
     this.m = match; // saved now, so a reload lands on the results and the day can't be replayed
     this.dress(); this.market?.begin(result); const [start, end] = [-16, Math.max(182, ...result.people.map(x => x.served ?? 0)) + 9];
     this.play = { result, t: start, start, end, sold: 0, taken: 0, early: this.m.you.log.at(-1)!.result.presold, queue: result.people.filter(x => x.stall === 0).map(x => ({ at: x.served!, paid: x.paid! })).sort((a, b) => a.at - b.at) }; this.go('trade'); const o = this.m.you.log.at(-1)!; if (o.result.presold) this.market?.sale(o.ledger.extra);
@@ -96,8 +96,8 @@ export class App {
     if (d.color) { this.keepName(); this.shopColor = d.color; this.ui.querySelectorAll<HTMLElement>('[data-color]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.color === d.color))); return; }
     if (d.buy) { const id = d.buy, at = this.ui.querySelector('.panel')!.scrollTop; if (this.arm !== id) { this.arm = id; this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; } this.arm = null; if (id.startsWith('shop:')) { this.s.career = shopBuy(this.career!, id.slice(5) as ShopBuy); save(this.s); } else this.m = buyUpgrade(this.m, id as UpgradeId); this.dress(); this.go('upgrades', false); this.ui.querySelector('.panel')!.scrollTop = at; return; }
     switch (d.do) {
-      case 'new': this.s.mode = 'quick'; this.tab = 'lemonade'; this.m = newMatch(Math.floor(Math.random() * 2 ** 31), undefined, unlocked(this.s)); this.go('prep'); break;
-      case 'rematch': this.m = newMatch(Math.floor(Math.random() * 2 ** 31), this.m.rivals[0].persona!, unlocked(this.s)); this.go('prep'); break;
+      case 'new': this.s.mode = 'quick'; this.tab = 'lemonade'; this.m = newMatch(Math.floor(Math.random() * 2 ** 31), undefined, unlocked(this.s), this.s.form); this.go('prep'); break;
+      case 'rematch': this.m = newMatch(Math.floor(Math.random() * 2 ** 31), this.m.rivals[0].persona!, unlocked(this.s), this.s.form); this.go('prep'); break;
       case 'resume': this.s.mode = d.v === 'career' ? 'career' : 'quick'; this.tab = 'lemonade'; save(this.s); this.go(this.m.phase === 'prep' ? 'prep' : 'results'); break;
       case 'home': this.go('home'); break;
       case 'career': this.s.mode = 'career'; this.tab = 'lemonade'; this.s.career = newCareer(Math.floor(Math.random() * 2 ** 31), unlocked(this.s)); save(this.s); this.go('prep'); break;
@@ -193,12 +193,12 @@ export class App {
       <div class="led">${by.length > 1 ? by.map(([k, b]) => line(DRINKS[k as DrinkId].name, `${b!.sold + (k === 'lemonade' ? d.result.presold : 0)} of ${b!.made}`)).join('') : line('Cups sold', `${d.result.sold + d.result.presold} of ${d.result.made}`)}${line('Revenue', pounds(l.revenue))}${l.extra ? line(d.offer?.id === 'judge' ? 'including the critic’s prize' : 'including the coach party', pounds(l.extra), 'sub') : ''}${d.result.cakes ? line(`including ${d.result.cakes} slices of ${STAFF.lena.name}’s cake`, pounds(d.result.cakes * 60), 'sub') : ''}${line('Supplies', minus(l.supplies))}${line('Rent', minus(l.rent))}${l.promotion ? line('Promotion', minus(l.promotion)) : ''}${l.offer ? line({ judge: 'Critic’s entry fee', lemons: 'Lemon deal', helper: 'Helper', coach: '' }[d.offer!.id], minus(l.offer)) : ''}${l.upgrades ? line('Upgrades', minus(l.upgrades)) : ''}${line('Total costs', minus(l.costs), 't')}${line('Cash', pounds(l.cash))}${waste > 0 ? line('Unsold, thrown away', `${waste} ${waste === 1 ? 'cup' : 'cups'}`) : ''}${kept ? line('Kept in the fridge', `${kept} ${kept === 1 ? 'cup' : 'cups'}`) : ''}</div>
       ${this.stars.map(s => `<div class="tip new">${starIcon(true)}<div><b>You earned a star</b>${STARS[s]}.</div></div>`).join('')}<div class="why">${insights(m.you, best).map(i => `<div class="tip"><b>${i.title}</b>${i.text}</div>`).join('')}</div>
       <div class="says" aria-label="What customers said">${feedback(m.you).map(x => `<span>“${x.text}” × ${x.n}</span>`).join('')}</div>
-      ${c ? (next(c) ? `<div class="goals">${goalBars(c)}</div>` : `<div class="row"><b>Shop rating</b>${starRow(c)}</div>`) : this.standings()}${m.rivals.map(t => { const r = t.log.at(-1)!; return `<p class="sm num">${PERSONAS[t.persona!].name} sold ${r.result.sold + r.result.presold}${r.decision.special ? ` with ${SPECIALS[r.decision.special].name.toLowerCase()}` : ''} at ${pounds(r.decision.price)} and ${r.ledger.profit < 0 ? 'lost' : 'made'} ${pounds(Math.abs(r.ledger.profit))} today.</p>`; }).join('')}
+      ${c ? (next(c) ? `<div class="goals">${goalBars(c)}</div>` : `<div class="row"><b>Shop rating</b>${starRow(c)}</div>`) : this.standings()}${m.rivals.map(t => { const r = t.log.at(-1)!; return `<p class="sm num">${PERSONAS[t.persona!].name} sold ${r.result.sold + r.result.presold}${r.decision.special ? ` with ${SPECIALS[r.decision.special].name.toLowerCase()}` : ''} at ${pounds(r.decision.price)} and ${r.ledger.profit < 0 ? 'lost' : 'made'} ${pounds(Math.abs(r.ledger.profit))} today.${gossip(t) && ` <b class="gos">${gossip(t)}</b>`}</p>`; }).join('')}
       <button class="go pin" data-do="next">${m.phase === 'over' ? 'See who won' : 'Next day'}</button></div>`;
   }
   private over() {
     const m = this.m, a = total(m.you), b = total(m.rivals[0]), n = this.rivalName(), top = Math.max(1, ...m.you.log.map(d => d.ledger.profit), ...m.rivals[0].log.map(d => d.ledger.profit)), h = (p: number) => Math.max(0, (p / top) * 100), fresh = unlocked(this.s).filter(x => !m.specials.includes(x));
-    return `<div class="sp"></div><div class="panel"><h2 data-h tabindex="-1" style="font-size:34px;line-height:1.05;font-weight:900">${a > b ? `You beat ${n}` : a === b ? 'It’s a draw' : `${n} won this one`}</h2><p>${a > b ? `By ${pounds(a - b)} over eight days.` : a === b ? 'Not a penny in it.' : `By ${pounds(b - a)}. ${this.s.won ? 'You’ll get them next time.' : 'Try matching your price and ice to the weather, and buy one upgrade early.'}`}</p>
+    return `<div class="sp"></div><div class="panel"><h2 data-h tabindex="-1" style="font-size:34px;line-height:1.05;font-weight:900">${a > b ? `You beat ${n}` : a === b ? 'It’s a draw' : `${n} won this one`}</h2><p>${a > b ? `By ${pounds(a - b)} over eight days.${this.s.form > (m.form ?? 0) ? ' Your next rival will be a little sharper.' : ''}` : a === b ? 'Not a penny in it.' : `By ${pounds(b - a)}. ${this.s.form < (m.form ?? 0) ? 'Your next rival will go a little easier.' : this.s.won ? 'You’ll get them next time.' : 'Try matching your price and ice to the weather, and buy one upgrade early.'}`}</p>
       ${fresh.map(x => `<div class="tip new">${specialIcon[x]}<div><b>${SPECIALS[x].name} unlocked</b>${cap(SPECIALS[x].hint)}. Use it from your next match.</div></div>`).join('')}${this.standings()}<div><b>Profit each day</b><div class="chart" role="img" aria-label="Daily profit, you then ${n}: ${m.you.log.map((d, i) => `day ${d.day} ${pounds(d.ledger.profit)} and ${pounds(m.rivals[0].log[i].ledger.profit)}`).join('; ')}">${m.you.log.map((d, i) => `<div><i class="you" style="height:${h(d.ledger.profit)}%"></i><i class="them" style="height:${h(m.rivals[0].log[i].ledger.profit)}%"></i><span>${d.day}</span></div>`).join('')}</div><div class="key"><span><i class="you"></i>You</span><span><i class="them"></i>${n}</span></div></div>
       <button class="go" data-do="new">New match, new rival</button><div class="duo"><button class="alt" data-do="rematch">Rematch</button><button class="alt" data-do="home">Home</button></div></div>`;
   }
