@@ -11,4 +11,4 @@ function offline(): Plugin {
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/sw.template.js', 'utf8').replace('__ID__', id).replace('__FILES__', JSON.stringify([...new Set(files)])) });
   } };
 }
-export default defineConfig({ base: './', plugins: [offline()], build: { target: 'es2022', chunkSizeWarningLimit: 900 }, test: { include: ['tests/**/*.test.ts'] } });
+export default defineConfig({ root: 'src', publicDir: '../public', base: './', plugins: [offline()], build: { outDir: '../dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 900 }, test: { root: '.', include: ['tests/**/*.test.ts'] } });

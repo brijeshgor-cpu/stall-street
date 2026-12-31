@@ -11,7 +11,7 @@ import { homeIcon, lockIcon, specialIcon, upgradeIcon, weatherIcon } from './ico
 type Screen = 'home' | 'prep' | 'upgrades' | 'trade' | 'results' | 'over';
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const describe = (f: Forecast) => f.temp === 'mild' ? `Mild and ${f.sky}` : `${cap(f.temp)} and ${f.sky}`;
-const tip = (f: Forecast) => f.temp === 'hot' ? 'Thirsty weather: add ice and charge more.' : f.temp === 'cold' ? 'Few want a cold drink: make less, with little ice.'
+const tip = (f: Forecast) => f.temp === 'hot' ? 'It’s hot: add ice, charge more.' : f.temp === 'cold' ? 'Few want a cold drink: make less, with little ice.'
   : f.sky === 'rainy' ? 'Rain keeps the crowd small.' : f.crowd === 'mixed' ? 'A normal day. A fair price and a balanced recipe do well.' : '';
 const offerText = (o: Offer): [string, string, string] => ({
   coach: [`Coach party: ${o.cups} cups at ${o.price}p each`, 'Take the order', `${o.cups} of your cups are theirs`],
@@ -117,7 +117,7 @@ export class App {
       <div class="vs"><div><span>You</span><b class="num">${sign(total(m.you))}</b></div><div><span>${p.name}</span><b class="num">${sign(total(m.rivals[0]))}</b></div><button data-do="home" aria-label="Home">${homeIcon}</button></div><div class="sp"></div>
       <div class="panel"><div class="tip">${isHelped(m.you.cash) ? '<b>The neighbours are helping out.</b> No rent today, and your first 10 cups are free.' : m.day === 1 ? `<b>You’re up against ${p.name}</b> ${p.style}. ${hint}` : `${hint}${y ? `<span class="ex"> ${p.name} charged ${pounds(y.decision.price)} yesterday.</span>` : ''}`}</div>
       ${o ? `<button class="tog offer" data-do="offer" id="off"><b>${offerText(o)[0]}</b><span></span></button>` : ''}
-      <div><div class="row"><b class="lab">Recipe for one cup</b><span class="sm">${taste ? 'Yesterday’s verdict below' : 'Start here, then adjust'}</span></div><div class="seg" style="margin-top:6px">${(Object.keys(PRESETS) as PresetId[]).map(k => `<button data-preset="${k}">${cap(k)}</button>`).join('')}</div>
+      <div><div class="seg" role="group" aria-label="Recipe for one cup">${(Object.keys(PRESETS) as PresetId[]).map(k => `<button data-preset="${k}">${cap(k)}</button>`).join('')}</div>
       <div class="mix" id="mix">${(['lemons', 'sugar', 'ice'] as const).map(k => `<div><span class="mx">${cap(k)} <b class="num" id="v-${k}"></b></span><div class="stp">${st(k, -1, `Less ${k}`)}${st(k, 1, `More ${k}`)}</div>${taste ? `<span class="said ${taste[k].ok ? '' : 'neg'}">${taste[k].text}</span>` : ''}</div>`).join('')}</div></div>
       <div class="row"><div><b class="lab" id="v-spec"></b><span class="sm" id="s-spec"></span></div><div class="spec" role="group" aria-label="Special ingredient">${SPECIAL_IDS.map(k => m.specials.includes(k) ? `<button data-special="${k}" aria-label="${SPECIALS[k].name}">${specialIcon[k]}</button>` : `<button class="lock" data-special="${k}" aria-label="${SPECIALS[k].name}, locked">${lockIcon}</button>`).join('')}</div></div>
       <div class="row"><div><b class="lab">Cups to make</b><span class="sm num" id="s-cups"></span></div><div class="stp">${st('cups', -1, 'Fewer cups')}<b class="num" id="v-cups"></b>${st('cups', 1, 'More cups')}</div></div>

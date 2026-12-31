@@ -61,16 +61,16 @@ export const CROWDS: Record<CrowdId, CrowdInfo> = {
   mixed: { name: 'a mixed crowd', tip: '', sugar: 0, ice: 0, price: 1, patience: 1, weight: 2.5 },
   joggers: { name: 'mostly joggers', tip: 'Joggers like it icy, with less sugar.', sugar: -1.3, ice: 0.8, price: 1.02, patience: 1, weight: 1 },
   school: { name: 'mostly pupils', tip: 'School trips like it sweet and cheap.', sugar: 1.3, ice: 0, price: 0.86, patience: 1.2, weight: 1 },
-  office: { name: 'mostly office staff', tip: 'Office workers pay more but hate queuing.', sugar: 0, ice: 0, price: 1.2, patience: 0.5, weight: 1 },
+  office: { name: 'mostly workers', tip: 'Office workers pay more but hate queuing.', sugar: 0, ice: 0, price: 1.2, patience: 0.5, weight: 1 },
   tourists: { name: 'mostly tourists', tip: 'Tourists pay a little more.', sugar: 0.3, ice: 0.3, price: 1.1, patience: 1, weight: 1 },
 };
 /** weather and fans add to how good a cup is (0 to 1 scale); sweet counts as extra sugar. */
 export interface SpecialInfo { name: string; cost: number; hint: string; unlock: string; sweet: number; weather: Record<Temp, number>; fans: Partial<Record<CrowdId, number>> }
 export const SPECIALS: Record<SpecialId, SpecialInfo> = {
-  mint: { name: 'Mint', cost: 5, hint: 'best when it’s hot', unlock: '', sweet: 0, weather: { cold: -0.12, mild: 0.04, hot: 0.15 }, fans: { joggers: 0.2 } },
-  strawberry: { name: 'Strawberry', cost: 9, hint: 'sweet, best when mild', unlock: 'Finish a match', sweet: 0.6, weather: { cold: -0.08, mild: 0.13, hot: 0.05 }, fans: { school: 0.22 } },
-  ginger: { name: 'Ginger', cost: 6, hint: 'best when it’s cold', unlock: 'Win a match', sweet: 0, weather: { cold: 0.2, mild: 0, hot: -0.12 }, fans: { office: 0.2 } },
-  honey: { name: 'Honey', cost: 7, hint: 'sweet, best when cold', unlock: 'Beat 3 rivals', sweet: 0.6, weather: { cold: 0.13, mild: 0.05, hot: -0.09 }, fans: { tourists: 0.22 } },
+  mint: { name: 'Mint', cost: 5, hint: 'for hot days', unlock: '', sweet: 0, weather: { cold: -0.12, mild: 0.04, hot: 0.15 }, fans: { joggers: 0.2 } },
+  strawberry: { name: 'Strawberry', cost: 9, hint: 'for mild days', unlock: 'Finish a match', sweet: 0.6, weather: { cold: -0.08, mild: 0.13, hot: 0.05 }, fans: { school: 0.22 } },
+  ginger: { name: 'Ginger', cost: 6, hint: 'for cold days', unlock: 'Win a match', sweet: 0, weather: { cold: 0.2, mild: 0, hot: -0.12 }, fans: { office: 0.2 } },
+  honey: { name: 'Honey', cost: 7, hint: 'for cold days', unlock: 'Beat 3 rivals', sweet: 0.6, weather: { cold: 0.13, mild: 0.05, hot: -0.09 }, fans: { tourists: 0.22 } },
 };
 export const SPECIAL_IDS = Object.keys(SPECIALS) as SpecialId[];
 export const OFFER_WEIGHTS: Record<OfferId, number> = { coach: 2, lemons: 1.2, judge: 1.2, helper: 1.2 };

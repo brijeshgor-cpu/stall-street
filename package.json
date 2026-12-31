@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "vitest run tests/balance.test.ts",
+    "release": "npm run build && node release.mjs",
     "e2e": "node e2e/match.mjs"
   },
   "dependencies": {

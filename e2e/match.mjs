@@ -2,9 +2,10 @@
 // Usage: npm run build && npm run e2e
 import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync, mkdirSync } from 'node:fs'; import { extname } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
+const DIR = process.env.DIR ?? 'dist'; // DIR=. checks the files GitHub Pages serves
 const OUT = 'e2e/out'; mkdirSync(OUT, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const server = createServer((q, r) => { const u = new URL(q.url, 'http://x').pathname; try { const f = 'dist' + (u === '/' ? '/index.html' : u), b = readFileSync(f); r.setHeader('content-type', TYPES[extname(f)] ?? 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } });
+const server = createServer((q, r) => { const u = new URL(q.url, 'http://x').pathname; try { const f = DIR + (u === '/' ? '/index.html' : u), b = readFileSync(f); r.setHeader('content-type', TYPES[extname(f)] ?? 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } });
 await new Promise(r => server.listen(0, r)); const URL_ = `http://localhost:${server.address().port}/`;
 const gl = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const problems = [], ok = (c, m) => { if (!c) problems.push(m); };
@@ -40,10 +41,11 @@ async function sizes(browser) {
 }
 // Every crowd, special and offer on screen, on phones short and tall.
 async function days(browser) {
-  const want = [['school', 'coach', 'strawberry', 390, 844], ['joggers', 'judge', 'mint', 375, 667], ['office', 'helper', 'ginger', 360, 640], ['tourists', 'lemons', 'honey', 430, 932]];
+  const want = [['school', 'coach', 'strawberry', 390, 844], ['joggers', 'judge', 'mint', 375, 667], ['office', 'helper', 'ginger', 360, 640], ['tourists', 'lemons', 'honey', 430, 932], ['joggers', 'coach', 'mint', 393, 750], ['school', 'judge', 'strawberry', 390, 664]];
   for (const [crowd, offer, special, w, h] of want) {
-    const p = await page(browser, w, h); await tap(p, '[data-do=new]'); await p.evaluate(([c, o]) => { const f = window.find(c, o), s = window.app.debug.save; s.match.seed = f.seed; s.match.day = f.day; s.match.specials = ['mint', 'strawberry', 'ginger', 'honey']; window.app.show('prep'); }, [crowd, offer]);
-    await tap(p, `[data-special=${special}]`); await tap(p, '#off'); ok((await p.getAttribute('#off', 'aria-pressed')) === 'true', offer + ' not accepted'); await p.waitForTimeout(700); console.log(crowd, offer, w, h, 'scroll', await layout(p, crowd)); await p.screenshot({ path: `${OUT}/d-${crowd}.png` });
+    const p = await page(browser, w, h); await tap(p, '[data-do=new]'); await p.evaluate(([c, o]) => { const f = window.find(c, o), s = window.app.debug.save; s.match.seed = f.seed; s.match.day = f.day; s.match.specials = ['mint', 'strawberry', 'ginger', 'honey']; s.match.you.log = [{ result: { sold: 20, comments: { 'too-sweet': 9 } }, ledger: { profit: 1200 } }]; s.match.rivals[0].log = [{ result: { sold: 20 }, decision: { price: 140 }, ledger: { profit: 900 } }]; window.app.show('prep'); }, [crowd, offer]);
+    await tap(p, `[data-special=${special}]`); await tap(p, '#off'); ok((await p.getAttribute('#off', 'aria-pressed')) === 'true', offer + ' not accepted'); await p.waitForTimeout(700); const scroll = await layout(p, crowd); console.log(crowd, offer, w, h, 'scroll', scroll); ok(scroll < 2 || h < 650, `${w}x${h}: setting up a day needs scrolling (${scroll}px)`); await p.screenshot({ path: `${OUT}/d-${crowd}-${h}.png` });
+    await p.evaluate(() => { const m = window.app.debug.save.match; m.you.log = []; m.rivals[0].log = []; });
     await tap(p, '[data-do=open]'); await p.evaluate(() => window.app.seek(66)); await p.waitForTimeout(1800); await p.screenshot({ path: `${OUT}/t-${crowd}.png` }); await tap(p, '[data-do=skip]'); await layout(p, crowd + ' results'); await p.screenshot({ path: `${OUT}/r-${crowd}.png` }); await p.context().close();
   }
 }
