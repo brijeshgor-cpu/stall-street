@@ -15,6 +15,7 @@ npm run e2e        # plays the built game in a browser (needs Playwright's Chrom
 **Play it:** https://brijeshgor-cpu.github.io/stall-street/
 
 GitHub Pages serves the repo root, so the built game is committed there. After a change, run `npm run release` and commit.
+For each release, add an entry to the top of `src/versions.json` and set the same version in `package.json`. Players see it under the version number on the menu, and [CHANGELOG.md](CHANGELOG.md) is written from it.
 The help guide's pictures come from the game itself: run `npm run shots` after changing how it looks.
 Don't edit the root `index.html`, `assets/` or `sw.js` by hand.
 

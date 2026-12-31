@@ -1,0 +1,37 @@
+# Version history
+
+Written by `npm run release` from `src/versions.json`.
+
+## 0.6: Menu, icon and version history (2026-12-31)
+
+- Quick Market is now first on the menu
+- New app icon
+- Version history, with the version number on the menu
+
+## 0.5: Career and your own shop (2026-12-31)
+
+- Career mode: Maple Road, the park and the high street, then your own shop
+- Shops sell up to three drinks and have tables, staff and decorations
+- Four new upgrades: refrigerator, larger stall, extra staff and premium kiosk
+- “How to play” guide with screenshots and tips
+
+## 0.4: Fits your phone (2026-12-31)
+
+- All the daily choices fit on one screen on most phones
+- Playable from a web link
+
+## 0.3: Crowds, extras and offers (2026-12-31)
+
+- A crowd of the day, such as joggers or a school trip
+- Special ingredients to unlock: mint, strawberry, ginger and honey
+- Surprise offers from day 3
+
+## 0.2: One look, quicker recipes (2026-12-31)
+
+- Noon poster is now the only look
+- The recipe is on the main screen, with yesterday’s verdict on each ingredient
+
+## 0.1: First playable version (2026-12-31)
+
+- Quick Market: eight days against one of five rivals
+- Four upgrades, animated trading and offline play

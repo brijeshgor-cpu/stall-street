@@ -5,6 +5,7 @@ import { CONFIG as C, CROWDS, PERSONAS, PRESETS, SPECIALS, SPECIAL_IDS, UPGRADES
 import { canMove, careerDay, careerNext, move, newCareer, next, shopBuy, STARS, type Career, type ShopBuy, type StarId } from '../sim/career';
 import { DRINKS, PLACES, SHOP_COLORS, STAFF } from '../sim/places';
 import { help } from './help';
+import { news, VERSION } from './news';
 import { found, goalBars, journey, progress, starRow, upgradeList } from './career';
 import { clock, feedback, insights, pounds, tasting } from '../sim/insights';
 import { buyUpgrade, canAccept, canBuy, canPromote, costs, fit, isHelped, itemCost, maxCups, newMatch, nextDay, placeOf, playDay, todayForecast, todayOffer, total, unitCost, type Match } from '../sim/match';
@@ -12,7 +13,7 @@ import type { DayResult, Decision, DrinkId, Forecast, MenuItem, Offer, PersonaId
 import { load, save, unlocked, type Save } from '../store';
 import { homeIcon, lockIcon, specialIcon, starIcon, upgradeIcon, weatherIcon } from './icons';
 
-type Screen = 'home' | 'prep' | 'upgrades' | 'trade' | 'results' | 'over' | 'journey' | 'found' | 'help';
+type Screen = 'home' | 'prep' | 'upgrades' | 'trade' | 'results' | 'over' | 'journey' | 'found' | 'help' | 'news';
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const describe = (f: Forecast) => f.temp === 'mild' ? `Mild and ${f.sky}` : `${cap(f.temp)} and ${f.sky}`;
 const tip = (f: Forecast) => f.temp === 'hot' ? 'It’s hot: add ice, charge more.' : f.temp === 'cold' ? 'Few want a cold drink: make less, with little ice.'
@@ -101,6 +102,7 @@ export class App {
       case 'home': this.go('home'); break;
       case 'career': this.s.mode = 'career'; this.tab = 'lemonade'; this.s.career = newCareer(Math.floor(Math.random() * 2 ** 31), unlocked(this.s)); save(this.s); this.go('prep'); break;
       case 'help': this.go('help'); break;
+      case 'news': this.go('news'); break;
       case 'journey': this.arm = null; this.go('journey'); break;
       case 'restart': if (this.arm !== 'restart') { this.arm = 'restart'; this.go('journey', false); } else { this.arm = null; this.s.career = newCareer(Math.floor(Math.random() * 2 ** 31), unlocked(this.s)); this.tab = 'lemonade'; save(this.s); this.go('prep'); } break;
       case 'move': if (next(this.career!) === 'shop') this.go('found'); else { this.s.career = move(this.career!, unlocked(this.s)); save(this.s); this.go('prep'); } break;
@@ -120,17 +122,17 @@ export class App {
 
   // ---- screens
   private go(s: Screen, focus = true) {
-    this.screen = s; const html = { home: () => this.home(), prep: () => this.prep(), upgrades: () => this.upgrades(), trade: () => this.trade(), results: () => this.results(), over: () => this.over(), journey: () => journey(this.career!, this.arm), help: () => help(), found: () => found(this.shopColor) }[s]();
+    this.screen = s; const html = { home: () => this.home(), prep: () => this.prep(), upgrades: () => this.upgrades(), trade: () => this.trade(), results: () => this.results(), over: () => this.over(), journey: () => journey(this.career!, this.arm), help: () => help(), news: () => news(), found: () => found(this.shopColor) }[s]();
     this.ui.innerHTML = `<div class="scr ${s === 'results' || s === 'over' ? 'res' : s}">${html}</div>`; // names people type are only ever set as text
     const nn = this.ui.querySelector('[data-name]'); if (nn) nn.textContent = this.s.career?.match.you.shop?.name ?? ''; const nm = this.ui.querySelector<HTMLInputElement>('#shop-name'); if (nm) nm.value = this.shopName; this.ui.querySelectorAll('[data-shop]').forEach(x => (x.textContent = this.now?.you.shop?.name ?? '')); if (s !== 'trade') this.dress(); this.market?.setView(s === 'home' ? 'home' : s === 'trade' ? 'trade' : 'prep'); this.peek = null; if (s === 'prep') this.paint(); if (s === 'trade') this.hud();
     if (focus) this.ui.querySelector<HTMLElement>('[data-h]')?.focus({ preventScroll: true });
   }
   private home() {
-    const { match: m, played, won, best, career: c } = this.s, going = m && !(m.phase === 'over'), first = this.s.mode === 'career' || !going ? 'career' : 'quick';
-    const long = c ? `<button class="${first === 'career' ? 'go' : 'alt'}" data-do="resume" data-v="career">Continue your career<small>${c.match.you.shop ? '<span data-name></span>' : PLACES[c.match.place].name}, day ${c.match.day}</small></button>` : `<button class="${first === 'career' ? 'go' : 'alt'}" data-do="career">Career<small>From one small stall to your own shop</small></button>`;
+    const { match: m, played, won, best, career: c } = this.s, going = m && !(m.phase === 'over');
+    const long = c ? `<button class="alt" data-do="resume" data-v="career">Continue your career<small>${c.match.you.shop ? '<span data-name></span>' : PLACES[c.match.place].name}, day ${c.match.day}</small></button>` : `<button class="alt" data-do="career">Career<small>From one small stall to your own shop</small></button>`;
     return `<h1 data-h tabindex="-1">Stall<br>Street</h1><p class="lead">Four quick choices. One busy lunchtime.</p><div class="sp"></div><div class="panel">
-      ${first === 'career' ? long : ''}${going ? `<button class="${first === 'quick' ? 'go' : 'alt'}" data-do="resume" data-v="quick">Continue Quick Market<small>Day ${m.day} of ${m.days} against ${PERSONAS[m.rivals[0].persona!].name}</small></button><button class="link" data-do="new">Start a new Quick Market</button>` : `<button class="alt" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}${first === 'quick' ? long : ''}
-      ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>${this.nextUnlock()}` : ''}<button class="link" data-do="help">How to play</button></div>`;
+      ${going ? `<button class="go" data-do="resume" data-v="quick">Continue Quick Market<small>Day ${m.day} of ${m.days} against ${PERSONAS[m.rivals[0].persona!].name}</small></button><button class="link" data-do="new">Start a new Quick Market</button>` : `<button class="go" data-do="new">Quick Market<small>Eight days, one rival, most profit wins</small></button>`}${long}
+      ${played ? `<div class="row"><span>Won <b>${won}</b> of ${played}</span><span>Best profit <b class="num">${pounds(best ?? 0)}</b></span></div>${this.nextUnlock()}` : ''}<div class="duo"><button class="link" data-do="help">How to play</button><button class="link" data-do="news">Version ${VERSION}</button></div></div>`;
   }
   private nextUnlock() { const have = unlocked(this.s), id = SPECIAL_IDS.find(x => !have.includes(x)); return id ? `<p class="sm">${SPECIALS[id].unlock} to unlock ${SPECIALS[id].name.toLowerCase()}${id === 'honey' ? `. ${this.s.beaten.length} of 3 so far` : ''}.</p>` : ''; }
   private prep() {
