@@ -2,6 +2,10 @@
 
 Written by `npm run release` from `src/versions.json`.
 
+## 0.10: Quieter market (2026-12-31)
+
+- Removed the background noise. Coins, jingles and button sounds stay
+
 ## 0.9: Lunchtime moments (2026-12-31)
 
 - Some days pause for one quick choice, such as raising your price when cups run low

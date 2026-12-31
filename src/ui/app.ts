@@ -53,8 +53,7 @@ export class App {
   private tick = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; const p = this.play; let step = 0;
     if (p?.ask && !p.asking && p.t >= p.ask.at - 0.2) this.ask();
-    if (p && !p.asking) { step = dt * RATE * this.s.speed; p.t += step; while (p.turns.length && p.turns[0] <= p.t) { p.turns.shift(); this.dress(); } while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); this.sound.coin(); if (p.sold + p.early === p.made) this.sound.play('soldout'); } this.hud(); const near = p.result.people.filter(x => x.at <= p.t && p.t < (x.served ?? x.at) + 6).length; this.sound.crowd(near); }
-    else if (!p) this.sound.crowd(8);
+    if (p && !p.asking) { step = dt * RATE * this.s.speed; p.t += step; while (p.turns.length && p.turns[0] <= p.t) { p.turns.shift(); this.dress(); } while (p.sold < p.queue.length && p.queue[p.sold].at <= p.t) { const { paid } = p.queue[p.sold++]; p.taken += paid; this.market?.sale(paid); this.sound.coin(); if (p.sold + p.early === p.made) this.sound.play('soldout'); } this.hud(); }
     try { this.market?.frame(dt, p ? p.t : null, step); } catch (e) { console.warn('3D view stopped; playing on without it.', e); this.market = null; }
     if (p && p.t >= p.end) this.finish(); requestAnimationFrame(this.tick);
   };
@@ -79,7 +78,6 @@ export class App {
   /** What a stall's board says right now. Prices can change at lunchtime. */
   private board(t: Match['you']) { const d = t.log.at(-1); if (!d) return null; const o = d.result.moment; return o?.act && (!this.play || this.play.t >= o.at) ? o.to : d.decision.price; }
   private dress() {
-    const now = this.now, sky = now && todayForecast(now); this.sound.scene({ rain: sky?.sky === 'rainy', hot: sky?.temp === 'hot', birds: sky?.sky !== 'rainy' && (!now || now.place === 'park' || now.place === 'street') });
     if (!this.market) return; const mk = this.market, m = this.now, idle = this.s.mode === 'career' && !m; mk.setPlace(m?.place ?? (idle ? 'street' : 'park'));
     const helper = !!m && (m.phase === 'prep' ? !!m.you.next.accept && todayOffer(m)?.id === 'helper' : !!m.you.log.at(-1)!.decision.accept && m.you.log.at(-1)!.offer?.id === 'helper');
     const you: StallView = { you: true, shop: m?.you.shop ?? null, color: m?.you.shop?.color ?? mk.youColor(), price: m ? (m.phase === 'prep' ? m.you.next.price : this.board(m.you)!) : 120, upgrades: m?.you.upgrades ?? [], keeper: 1, special: m ? (m.phase === 'prep' ? m.you.next : m.you.log.at(-1)!.decision).special : null, helper };
