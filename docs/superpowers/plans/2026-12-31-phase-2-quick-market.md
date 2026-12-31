@@ -5,7 +5,7 @@
 **Architecture:** `src/sim` is pure TypeScript (no DOM, no Three.js): settings + seed + decisions → day result and a record
 per person. `src/render` plays those records in a Three.js scene. `src/ui` is HTML over the canvas. `src/store.ts` saves.
 
-**Tech stack:** TypeScript, Vite, Vitest, Three.js, vite-plugin-pwa. **Spec:** `docs/superpowers/specs/2026-12-31-stall-street-design.md`
+**Tech stack:** TypeScript, Vite, Vitest, Three.js. **Spec:** `docs/superpowers/specs/2026-12-31-stall-street-design.md`
 
 ## Global constraints
 - Money is whole pence everywhere in `src/sim`. All tunable numbers live in `src/sim/config.ts`.
