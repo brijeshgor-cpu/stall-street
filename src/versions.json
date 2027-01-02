@@ -1,4 +1,5 @@
 [
+  { "version": "0.11", "date": "2027-01-02", "title": "Credits", "changes": ["Added credits and licences for the free software in the game. You’ll find them at the bottom of this page"] },
   { "version": "0.10", "date": "2026-12-31", "title": "Quieter market", "changes": ["Removed the background noise. Coins, jingles and button sounds stay"] },
   { "version": "0.9", "date": "2026-12-31", "title": "Lunchtime moments", "changes": ["Some days pause for one quick choice, such as raising your price when cups run low", "The results show what the other choice would have earned", "Rivals can change their price at lunchtime too", "A tidier menu, with market sounds behind it"] },
   { "version": "0.8", "date": "2026-12-31", "title": "Sound", "changes": ["Coins, crowds, weather and a jingle for how your day went", "A sound button on the menu and while trading"] },

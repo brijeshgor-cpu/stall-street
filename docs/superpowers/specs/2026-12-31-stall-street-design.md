@@ -4,7 +4,7 @@ Visual proposal: https://claude.ai/artifact/3C6r3YaJ6t3reu3T2YwenV
 
 ## Intent
 A casual, mobile-first market tycoon. Simple to learn, quick to play, replayable. Smart economy underneath, four
-decisions on top. Inspired by the feel of Lemonade Tycoon, with none of its art, interface or branding.
+decisions on top. All art, code, sound and wording are original to this game.
 
 **Goals:** understood within a minute; a day prepared in 10–20 seconds; a trading day in 15–25 seconds; good decisions
 rewarded; looks like a premium mobile game; works offline.

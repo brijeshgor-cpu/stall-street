@@ -2,6 +2,10 @@
 
 Written by `npm run release` from `src/versions.json`.
 
+## 0.11: Credits (2027-01-02)
+
+- Added credits and licences for the free software in the game. You’ll find them at the bottom of this page
+
 ## 0.10: Quieter market (2026-12-31)
 
 - Removed the background noise. Coins, jingles and button sounds stay
